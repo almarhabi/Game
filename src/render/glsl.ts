@@ -20,7 +20,11 @@ vec2 vogel(int i, float n, float phi){ float r = sqrt((float(i) + 0.5) / n); flo
 float shadowTexel(int c, vec2 uv){
   // each atlas holds two cascades side by side
   vec2 a = vec2((uv.x + float(c & 1)) * 0.5, uv.y);
+#ifdef RT_PASS // the ray pass is at the 16-sampler limit: it only reads the two wide cascades
+  return textureLod(uShadowFar, a, 0.0).r;
+#else
   return c < 2 ? textureLod(uShadowNear, a, 0.0).r : textureLod(uShadowFar, a, 0.0).r;
+#endif
 }
 float cascadeShadow(int c, vec3 wp, float phi){
   vec4 h = uShadowMat[c] * vec4(wp, 1.0); vec3 sc = h.xyz;
@@ -67,7 +71,11 @@ float sunShadow(vec3 wp, vec3 n, vec2 frag){
 }
 /** Cheap single tap, for volumetrics and ray hits. */
 float sunShadow1(vec3 wp){
+#ifdef RT_PASS
+  for (int c = 2; c < ${CASCADES}; c++) {
+#else
   for (int c = 0; c < ${CASCADES}; c++) {
+#endif
     vec3 sc = (uShadowMat[c] * vec4(wp + uSunDir * uShadowInfo[c].x * 2.5, 1.0)).xyz;
     vec2 e = abs(sc.xy - 0.5);
     if (max(e.x, e.y) < 0.49 && sc.z > 0.0 && sc.z < 1.0) return step(sc.z, shadowTexel(c, sc.xy));
@@ -160,10 +168,14 @@ vec3 indirectIrradiance(vec3 p, vec3 n, int vol){
 }
 vec3 indirectRadiance(vec3 p, vec3 r, float rough, int vol){
   if (vol >= 0) {
+#ifdef RT_PASS
+    return volIrradiance(vol, p, r) / PI;
+#else
     if (vol != uRoomVol) return volIrradiance(vol, p, r) / PI;
     vec3 a = (uVolMin[vol] - p) / r, b = (uVolMax[vol] - p) / r; vec3 m = max(a, b); float t = min(m.x, min(m.y, m.z));
     vec3 q = p + r * t - uRoomPos;
     return envRoom(normalize(q), rough);
+#endif
   }
   float v = skyVisN(skyVis(p + r * 2.0), r);
   vec3 s = envSky(r, rough);
