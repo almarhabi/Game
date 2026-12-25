@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Mesher, pick, rng } from './mesher';
 import { SHOPS, signUV } from './signs';
 
-export interface Ctx { M: Mesher; box: (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => void; inst: (n: string, x: number, y: number, z: number, ry?: number, s?: number) => void; lamp: (x: number, y: number, z: number, c: number, i: number, range: number, o?: any) => void; sites: import('./neon').Site[] }
+export interface Ctx { M: Mesher; box: (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => void; inst: (n: string, x: number, y: number, z: number, ry?: number, s?: number) => void; lamp: (x: number, y: number, z: number, c: number, i: number, range: number, o?: any) => void; sites: import('./neon').Site[]; shopsAt: { x: number; z: number; ox: number; oz: number; sign: number }[] }
 type T3 = [number, number, number];
 /** soot, rust and cold concrete: the city has been through a lot */
 const GRIME: T3[] = [[0.62, 0.64, 0.68], [0.46, 0.5, 0.55], [0.7, 0.62, 0.54], [0.38, 0.42, 0.46], [0.78, 0.78, 0.8], [0.5, 0.42, 0.4], [0.42, 0.52, 0.52]];
@@ -75,7 +75,7 @@ export function shopfront(C: Ctx, x0: number, x1: number, H: number, sign: numbe
   pane(M, u0, 0.02, w, top - 0.02, zi, 1, 0.08, 6.5, 500 + sign * 7.7 + r()); const n = Math.max(2, Math.round(w / 1.25)); const f = r() < 0.5 ? 'metald' : 'alu'; for (let i = 0; i <= n; i++) { const x = u0 + (w - 0.06) * i / n; M.box(f, x, 0, zi, x + 0.06, top, zi + 0.07, 'zyY'); } M.box(f, u0, 2.25, zi, u1, 2.31, zi + 0.06, 'zxX'); M.box(f, u0, 0, zi, u1, 0.09, zi + 0.06, 'zxXy'); M.box(f, u0, top - 0.07, zi, u1, top, zi + 0.06, 'zxXY');
   const di = Math.floor(n / 2), dx = u0 + w * di / n; M.box('alu', dx + 0.1, 0.85, zi + 0.07, dx + 0.13, 1.45, zi + 0.12, ''); 
   if (r() < 0.35) { const c: T3 = pick(r, [[0.5, 0.12, 0.1], [0.14, 0.3, 0.2], [0.8, 0.72, 0.6], [0.16, 0.2, 0.32]]); M.tint = c; const ya = sy - 0.04, yb = ya - 0.55, z = 1.15; M.quad('fabric', [x0 + 0.1, yb, z], [x1 - 0.1, yb, z], [x1 - 0.1, ya, 0.02], [x0 + 0.1, ya, 0.02]); M.quad('fabric', [x1 - 0.1, yb, z - 0.01], [x0 + 0.1, yb, z - 0.01], [x0 + 0.1, ya, 0.01], [x1 - 0.1, ya, 0.01]); M.quad('fabric', [x0 + 0.1, yb - 0.2, z], [x1 - 0.1, yb - 0.2, z], [x1 - 0.1, yb, z], [x0 + 0.1, yb, z]); M.tint = [1, 1, 1]; }
-  const w0 = M.w([(x0 + x1) / 2, H - 0.6, 1.15]); const sp = SHOPS[sign]; const cc = new THREE.Color(sp[2]).lerp(new THREE.Color(sp[3]), 0.5).lerp(new THREE.Color(1, 0.86, 0.68), 0.65); C.lamp(w0[0], w0[1], w0[2], cc.getHex(), 0.75, 8.5, { shop: 1 });
+  const w0 = M.w([(x0 + x1) / 2, H - 0.6, 1.15]); { const a = M.w([(x0 + x1) / 2, 0, 0]), b = M.w([(x0 + x1) / 2, 0, 1]); C.shopsAt.push({ x: a[0], z: a[2], ox: b[0] - a[0], oz: b[2] - a[2], sign }); } const sp = SHOPS[sign]; const cc = new THREE.Color(sp[2]).lerp(new THREE.Color(sp[3]), 0.5).lerp(new THREE.Color(1, 0.86, 0.68), 0.65); C.lamp(w0[0], w0[1], w0[2], cc.getHex(), 0.75, 8.5, { shop: 1 });
 }
 export interface Hole { q: number; f: number; u0: number; u1: number }
 export interface BOpt { holes?: Hole[];  floors: number; style: number; gf?: number; shops?: (number | null)[][]; seed: number; fronts: boolean[]; rich?: boolean; roofStuff?: boolean; noBody?: boolean; wall?: string; tint?: T3; skipGF?: boolean[] }
