@@ -108,6 +108,9 @@ float metalnessFactor = metalness;
       vec3 gn = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz);
       float up = clamp(gn.y, 0.0, 1.0);
       float w = uWet * expo * mix(0.55 + 0.45 * texture2D(uNoise, vec2(wpos.x + wpos.z, wpos.y * 0.15) * 0.31).b, 1.0, up);
+      #ifdef CLOTH
+      w *= 0.4; // cloth takes the water in: darker, hardly shinier
+      #endif
       float por = clamp((roughnessFactor - 0.25) * 1.6, 0.0, 1.0) * (1.0 - metalnessFactor);
       diffuseColor.rgb *= mix(1.0, 0.42, w * por);
       roughnessFactor = mix(roughnessFactor, max(0.075, roughnessFactor * mix(0.38, 0.2, up)), w * mix(0.55, 1.0, up));

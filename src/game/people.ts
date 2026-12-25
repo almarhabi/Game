@@ -164,7 +164,7 @@ const VARIANTS = 5; const looksM = new Map<string, THREE.Material>();
 function outfit(m: THREE.MeshStandardMaterial, look: string, v: number): THREE.Material {
   const cut = LOOKS[look].cut ?? 'none', head = /head|opacity/.test(m.name); if (cut === 'none' || head) v = 0; const key = look + m.name + v; const c = looksM.get(key); if (c) return c; if (/opacity/.test(m.name)) { looksM.set(key, m); return m; }
   const n = m.clone(); n.userData = { ...m.userData }; n.name = m.name; const p = [...COLOURS[cut][v % COLOURS[cut].length]]; if (look === 'niqab') { p[1] = 0.12; p[2] = 0.10 + 0.05 * (v % 3); }
-  const { skin, face } = clothGLSL(look, head);
+  const { skin, face } = clothGLSL(look, head); n.defines = { ...n.defines, CLOTH: '' };
   hook(n, { key: 'cloth' + (head ? 'h' : look === 'niqab' ? 'n' : ''), pars: 'uniform vec3 uCloth, uClothT;', surface: skin + face }, { uCloth: { value: new THREE.Vector3(p[0], p[1], p[2]) }, uClothT: { value: new THREE.Vector3(p[3], p[4], p[5]) } }); looksM.set(key, n); return n;
 }
 const lodC = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry[]>();
@@ -177,7 +177,7 @@ function lods(g: THREE.BufferGeometry) {
 function far(m: THREE.MeshStandardMaterial, look: string) {
   const n = m.clone(); n.userData = { flagU: FLAG_DYNAMIC }; n.name = m.name; const cut = LOOKS[look].cut ?? 'none', head = /head|opacity/.test(m.name); if (/opacity/.test(m.name)) return { m: n, pars: '', u: {}, key: 'o', surface: '' }; const c: THREE.Vector3[] = [], t: THREE.Vector3[] = [];
   for (let v = 0; v < VARIANTS; v++) { const p = [...(head ? COLOURS.none[0] : COLOURS[cut][v % COLOURS[cut].length])]; if (look === 'niqab') { p[1] = 0.12; p[2] = 0.10 + 0.05 * (v % 3); } c.push(new THREE.Vector3(p[0], p[1], p[2])); t.push(new THREE.Vector3(p[3], p[4], p[5])); }
-  const { skin, face } = clothGLSL(look, head); const surf = (skin + face).replace(/uClothT/g, 'tClT').replace(/uCloth/g, 'tCl');
+  const { skin, face } = clothGLSL(look, head); n.defines = { ...n.defines, CLOTH: '' }; const surf = (skin + face).replace(/uClothT/g, 'tClT').replace(/uCloth/g, 'tCl');
   return { m: n, pars: 'uniform vec3 uCl[5], uCt[5];', u: { uCl: { value: c }, uCt: { value: t } }, key: 'c' + (head ? 'h' : look === 'niqab' ? 'n' : ''), surface: 'vec3 tCl = uCl[int(vVar + 0.5)], tClT = uCt[int(vVar + 0.5)];' + surf };
 }
 const srcs = new Map<string, Promise<THREE.Object3D>>();

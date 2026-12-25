@@ -72,6 +72,12 @@ float cden(vec3 p, bool detail){
   if (detail && d > 0.0) { vec3 w = textureLod(uCloudN, vec3(q.x, h * 2.3, q.y) * vec3(0.83, 0.55, 0.83), 0.0).gba; float e = w.x * 0.5 + w.y * 0.3 + w.z * 0.2; d = clamp((d - (1.0 - e) * 0.42) / 0.62, 0.0, 1.0); }
   return d * uCloudDensity;
 }
+/** Clouds after dark: a deck lit only from below, by the city under it. */
+float fbn(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * textureLod(uNoise2, p, 0.0)[i & 3]; p = mat2(0.80, 0.60, -0.60, 0.80) * p * 2.07 + 0.137; a *= 0.52; } return s / 0.96; }
+vec4 deck(vec3 d, vec3 glow){
+  vec2 q = d.xz / (d.y + 0.16) * 0.034 + uWindOff * 0.0016; q += (vec2(fbn(q * 0.6 + 0.31), fbn(q * 0.6 + 0.77)) - 0.5) * 0.11; float n = clamp((fbn(q) - 0.5) * 2.6 + 0.5, 0.0, 1.0); vec2 h = normalize(d.xz + 1e-5) * 0.0055; float a = clamp((fbn(q + h) - 0.5) * 2.6 + 0.5, 0.0, 1.0), b = clamp((fbn(q - h * 2.0) - 0.5) * 2.6 + 0.5, 0.0, 1.0);
+  float lo = 1.0 - uCover * 1.08, c = smoothstep(lo - 0.05, lo + 0.34, n); float relief = clamp(0.5 + (n - a) * 2.4 + (n - b) * 1.5, 0.0, 1.0); float thick = smoothstep(lo, 1.0, n);
+  float hz = exp(-d.y * 2.6); vec3 col = glow * (0.16 + 0.62 * relief) * (0.45 + 0.85 * hz) * mix(1.0, 0.62, thick); return vec4(col, c * smoothstep(0.0, 0.05, d.y) * 0.96); }
 void main(){
   float phi = (vUv.x - 0.5) * 2.0 * PI; float v = (vUv.y - 0.5) * 2.0; float el = sign(v) * v * v * PI * 0.5;   // denser rows near the horizon
   vec3 d = vec3(cos(el) * cos(phi), sin(el), cos(el) * sin(phi));
@@ -80,13 +86,15 @@ void main(){
     vec3 hz = normalize(vec3(d.x, 0.006, d.z)); vec3 T; vec3 L = scatter(org, hz, 1e9, 10, T);
     o = vec4(mix(L, uGroundC, smoothstep(0.0, 0.05, -d.y)), 0.0); return; }
   vec3 T; vec3 L = scatter(org, d, 1e9, 20, T);
-  L += mix(vec3(1.0, 0.36, 0.44), vec3(0.16, 0.50, 0.80), smoothstep(-0.5, 0.7, d.x * 0.6 + d.z * 0.5)) * uCityGlow * 1.5 * (0.75 * exp(-d.y * 4.6) + 0.10) + vec3(0.22, 0.40, 0.9) * uNightB;
+  float az = smoothstep(-0.5, 0.7, d.x * 0.6 + d.z * 0.5), inl = mix(0.42, 1.0, smoothstep(-0.95, 0.1, d.x / max(length(d.xz), 1e-3)));
+  L += (mix(vec3(1.0, 0.47, 0.38), vec3(0.26, 0.52, 0.78), az) * inl * 1.05 * exp(-d.y * 5.2) + vec3(0.055, 0.085, 0.15)) * uCityGlow + vec3(0.22, 0.40, 0.9) * uNightB;
   float trans = 1.0;
   float hw = textureLod(uNoise2, d.xz / (d.y + 0.12) * vec2(0.05, 0.16) + uWindOff * 0.0012, 0.0).r; float hw2 = textureLod(uNoise2, d.xz / (d.y + 0.12) * vec2(0.21, 0.45) + 0.3, 0.0).g;
   float cir = smoothstep(0.52, 0.95, hw * 0.7 + hw2 * 0.3) * uHigh * smoothstep(0.02, 0.25, d.y);
   if (cir > 0.0) { vec3 ts = transmit(vec3(0.0, RG + 8.0, 0.0), uSun); float mu = dot(d, uSun);
     vec3 cc = uSunE * ts * (hg(mu, 0.7) * 0.9 + 0.055) + L * 0.7; L = mix(L, cc, cir * 0.55); trans *= 1.0 - cir * 0.5; }
-  if (uCover > 0.02 && d.y > 0.004) {
+  if (uCityGlow > 1e-5) { vec4 k = deck(d, mix(vec3(1.0, 0.56, 0.40), vec3(0.40, 0.58, 0.84), az * 0.85) * uCityGlow * mix(0.55, 1.0, inl)); L = mix(L, k.rgb, k.a); trans *= 1.0 - k.a; }
+  else if (uCover > 0.02 && d.y > 0.004) {
     float t0 = rsi(org, d, RG + C0), t1 = rsi(org, d, RG + C1); float far = 60.0;
     if (t0 < far) {
       t1 = min(t1, t0 + 14.0); int N = uSteps; float dt = (t1 - t0) / float(N);
