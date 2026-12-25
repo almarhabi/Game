@@ -90,6 +90,18 @@ bool gridCell(vec3 p, out ivec2 cell){
   cell = ivec2(floor((p.xz - uGridInfo.xy) / uGridInfo.z)); int n = int(uGridInfo.w);
   return cell.x >= 0 && cell.y >= 0 && cell.x < n && cell.y < n;
 }
+#if defined(LAMP_SH) || defined(LAMP_SH1)
+uniform mat4 uLampMat[16]; uniform vec4 uLampInf[16]; uniform vec2 uLampRes; const float z_bias = 0.004; vec3 lampN = vec3(0.0);
+float lampTexel(int s, vec2 uv){ if (s < 4) return textureLod(uShadowNear, (vec2(s & 1, s >> 1) + uv) * 0.5, 0.0).r; int k = s - 4; return textureLod(uShadowFar, (vec2(k & 3, k >> 2) + uv) / vec2(4.0, 3.0), 0.0).r; }
+/** Shadow of one lamp: blocker search, then a penumbra that widens with distance from the blocker. */
+float lampShadow(int s, vec3 p, float dist){
+  vec4 inf = uLampInf[s]; if (inf.w < 0.01) return 1.0; float tx = s < 4 ? uLampRes.x : uLampRes.y; vec4 h = uLampMat[s] * vec4(p + lampN * (0.014 + dist * inf.z * tx * 1.7), 1.0); if (h.w < inf.x) return 1.0; vec2 uv = h.xy / h.w; vec2 e = abs(uv - 0.5); float m = max(e.x, e.y); if (m > 0.496) return 1.0;
+  float z = h.w - 0.012 - z_bias * h.w, n = inf.x, f = inf.y, phi = ign(gl_FragCoord.xy) * 6.2831853, lo = tx * 1.2, hi = 1.0 - lo; float sr = clamp(0.16 / (h.w * inf.z), tx * 2.0, 0.045); float bs = 0.0, bn = 0.0; int nb = int(uShadowTaps.x);
+  for (int i = 0; i < nb; i++) { float d = lampTexel(s, clamp(uv + vogel(i, float(nb), phi) * sr, lo, hi)); d = n * f / (f - d * (f - n)); if (d < z) { bs += d; bn += 1.0; } }
+  if (bn < 0.5) return 1.0; bs /= bn; float pen = clamp((z - bs) / bs * 0.11 / (h.w * inf.z), tx * 1.1, sr * 1.3); float k = 0.0; int nt = int(uShadowTaps.y);
+  for (int i = 0; i < nt; i++) { float d = lampTexel(s, clamp(uv + vogel(i, float(nt), phi) * pen, lo, hi)); k += step(z, n * f / (f - d * (f - n))); }
+  return mix(1.0, k / float(nt), inf.w * smoothstep(0.496, 0.44, m)); }
+#endif
 /** Irradiance direction + colour of light id at p. vol = interior volume of the receiver. */
 vec3 evalLight(int id, vec3 p, int vol, out vec3 L){
   vec4 a = texelFetch(uLightTex, ivec2(0, id), 0), b = texelFetch(uLightTex, ivec2(1, id), 0), c = texelFetch(uLightTex, ivec2(2, id), 0), d = texelFetch(uLightTex, ivec2(3, id), 0);
@@ -102,6 +114,12 @@ vec3 evalLight(int id, vec3 p, int vol, out vec3 L){
     float el = dot(-L, u), az = dot(-L, r);
     f *= smoothstep(0.012, -0.03, el) * exp(-az * az * 5.0) * smoothstep(-0.55, -0.08, el);
   }
+#ifdef LAMP_SH1
+  if (d.w > 0.5) { int s = int(d.w + 0.5) - 1; vec4 inf = uLampInf[s], h = uLampMat[s] * vec4(p, 1.0); if (inf.w > 0.01 && h.w > inf.x) { vec2 uv = h.xy / h.w; vec2 e = abs(uv - 0.5); if (max(e.x, e.y) < 0.49) { float q = lampTexel(s, uv), n = inf.x, r = inf.y; f *= mix(1.0, step(h.w - 0.05, n * r / (r - q * (r - n))), inf.w); } } }
+#endif
+#ifdef LAMP_SH
+  if (d.w > 0.5 && f * max(b.r, max(b.g, b.b)) > 1e-5) f *= lampShadow(int(d.w + 0.5) - 1, p, sqrt(d2));
+#endif
   return b.rgb * f;
 }
 `;

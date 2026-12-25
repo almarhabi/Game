@@ -20,12 +20,13 @@ export function bakeCityLight(lamps: Lamp[], roofs: { x0: number; z0: number; x1
   for (let pass = 0; pass < 2; pass++) { const src = A.slice(), sb = B.slice(), was = inside.slice(); for (let k = 0; k < NZ; k++) for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const o = (k * NY + j) * NX + i; if (!was[o]) continue; let n = 0; const a = [0, 0, 0], b = [0, 0, 0, 0]; for (const [p, r] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const u = i + p, v = k + r; if (u < 0 || v < 0 || u >= NX || v >= NZ) continue; const c = (v * NY + j) * NX + u; if (was[c]) continue; n++; for (let e = 0; e < 3; e++) a[e] += src[c * 4 + e]; for (let e = 0; e < 4; e++) b[e] += sb[c * 4 + e]; } if (n) { for (let e = 0; e < 3; e++) A[o * 4 + e] = a[e] / n; for (let e = 0; e < 4; e++) B[o * 4 + e] = b[e] / n; inside[o] = 0; } } }
   const ha = new Uint16Array(A.length), hb = new Uint16Array(B.length), F = THREE.DataUtils.toHalfFloat; for (let i = 0; i < A.length; i += 4) { const s = Math.max(B[i + 3], 1e-6); for (let e = 0; e < 3; e++) { ha[i + e] = F(Math.min(A[i + e], 60)); hb[i + e] = F(THREE.MathUtils.clamp(B[i + e] / s, -1, 1)); } ha[i + 3] = hb[i + 3] = F(1); }
   // stored as x, y, z
-  const mk = (d: Uint16Array) => { const t = new THREE.Data3DTexture(d, NX, NY, NZ); t.type = THREE.HalfFloatType; t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; }; G.uCityA.value = mk(ha); G.uCityB.value = mk(hb);
+  const mk = (d: Uint16Array) => { const t = new THREE.Data3DTexture(d, NX, NY, NZ * 2); t.type = THREE.HalfFloatType; t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; }; /* both halves live in one texture: the composite pass is at the 16-sampler limit of most GPUs */ const both = new Uint16Array(ha.length * 2); both.set(ha); both.set(hb, ha.length); G.uCityA.value = mk(both);
 }
 const f = (v: number) => v.toFixed(1);
 export const GLSL_CITY = /* glsl */`
-uniform highp sampler3D uCityA, uCityB; uniform float uCityK;
+uniform highp sampler3D uCityA; uniform float uCityK, uCityH;
+vec3 cityS(vec3 t, float h){ float z = clamp(t.z, ${(0.5 / CITY.n[2]).toFixed(6)}, ${(1 - 0.5 / CITY.n[2]).toFixed(6)}); return textureLod(uCityA, vec3(t.xy, (z + h) * 0.5), 0.0).rgb; }
 vec3 cityT(vec3 p){ return (p - vec3(${CITY.min.map(f).join()})) / vec3(${CITY.size.map(f).join()}); }
-vec3 cityLight(vec3 p, vec3 n){ vec3 t = cityT(p); if (uCityK <= 0.0 || t.y > 1.0) return vec3(0.0); vec3 a = textureLod(uCityA, t, 0.0).rgb, b = textureLod(uCityB, t, 0.0).rgb; float top = smoothstep(1.0, 0.75, t.y); return a * uCityK * top * max(0.12, 1.0 + 1.25 * dot(b, n)); }
-vec3 cityHaze(vec3 p){ vec3 t = cityT(p); return t.y > 1.0 ? vec3(0.0) : textureLod(uCityA, t, 0.0).rgb * uCityK * smoothstep(1.0, 0.6, t.y); }
+vec3 cityLight(vec3 p, vec3 n){ vec3 t = cityT(p); if (uCityK <= 0.0 || t.y > 1.0) return vec3(0.0); vec3 a = cityS(t, 0.0), b = cityS(t, 1.0); float top = smoothstep(1.0, 0.75, t.y); return a * vec3(0.78, 0.92, 1.18) * uCityK * top * max(0.04, 1.0 + 1.6 * dot(b, n)); }
+vec3 cityHaze(vec3 p){ vec3 t = cityT(p); return t.y > 1.0 ? vec3(0.0) : cityS(t, 0.0) * uCityH * smoothstep(1.0, 0.6, t.y); }
 `;

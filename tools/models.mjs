@@ -2,7 +2,7 @@
 // Cleans a model, simplifies it, encodes textures as KTX2 and compresses geometry with meshopt.
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, KHRTextureBasisu, EXTMeshoptCompression } from '@gltf-transform/extensions';
-import { dedup, prune, weld, simplify, join, flatten, reorder, quantize, listTextureSlots } from '@gltf-transform/functions';
+import { center, getBounds, dedup, prune, weld, simplify, join, flatten, reorder, quantize, listTextureSlots } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp'; import { execFileSync } from 'child_process'; import fs from 'fs'; import os from 'os'; import path from 'path';
 const [basisu, src, out, ...rest] = process.argv.slice(2); const o = Object.fromEntries(rest.map(s => s.split('=')));
@@ -14,6 +14,9 @@ const NOUV = /^(paint|glass|chrome|rim|lens|black|mesh|headlight|tail|indicator|
 if (o.drop) for (const n of root.listNodes()) if (new RegExp('^(' + o.drop + ')').test(n.getName())) n.dispose();
 const t = [dedup({ keepUniqueNames: true }), prune({ keepLeaves: !!o.keep, keepExtras: true, keepAttributes: !!o.uv })]; if (o.flat) t.push(flatten(), join({ keepNamed: false })); t.push(weld()); await doc.transform(...t);
 const n0 = count(), want = +(o.tris ?? 5000); if (n0 > want) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: want / n0, error: +(o.err ?? 0.01), lockBorder: false }));
+// props made of many loose shells or hard-edged pieces: collapse across seams and drop parts too small to see
+if (o.hard && count() > want * 1.25) for (const m of root.listMeshes()) for (const p of m.listPrimitives()) { const ix = p.getIndices(), ps = p.getAttribute('POSITION'); if (!ix) continue; const src = new Uint32Array(ix.getArray()), k = want / count(); const pos = new Float32Array(ps.getCount() * 3); for (let i = 0; i < ps.getCount(); i++) pos.set(ps.getElement(i, []), i * 3); const [r] = MeshoptSimplifier.simplify(src, pos, 3, Math.max(12, Math.floor(src.length * k / 3) * 3), +(o.hard), ['Prune', 'Permissive']); ix.setArray(r); }
+if (o.center) await doc.transform(center({ pivot: 'below' })); if (o.size) { const b = getBounds(root.listScenes()[0]); fs.appendFileSync(o.size, JSON.stringify([path.basename(out, '.glb'), ...b.max.map((v, i) => +(v - b.min[i]).toFixed(3))]) + '\n'); }
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mdl-')); let k = 0;
 for (const tx of root.listTextures()) {
   const slots = listTextureSlots(tx), nrm = slots.includes('normalTexture'), srgb = slots.some(s => /baseColor|emissive|diffuse/i.test(s)); const lim = +(nrm ? (o.ntex ?? o.tex ?? 512) : srgb ? (o.tex ?? 1024) : (o.mtex ?? o.ntex ?? 512));

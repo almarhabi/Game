@@ -191,7 +191,7 @@ export class Sky {
     const cloudT = 1 - 0.93 * THREE.MathUtils.smoothstep(this.cover * this.density, 0.42, 0.85);
     this.du.uSunC.value.copy(this.sunColor);
     if (this.sunDir.y > -0.012) { G.uSunDir.value.copy(this.sunDir); G.uSunColor.value.copy(this.sunColor).multiplyScalar(cloudT); }
-    else { G.uSunDir.value.copy(this.moonDir); const k = THREE.MathUtils.smoothstep(-this.sunDir.y, 0.02, 0.12) * cloudT * 0.0011; G.uSunColor.value.setRGB(0.75 * k, 0.9 * k, 1.2 * k); }
+    else { G.uSunDir.value.copy(this.moonDir); const k = THREE.MathUtils.smoothstep(-this.sunDir.y, 0.02, 0.12) * cloudT * 0.0; /* the city outshines the moon a hundredfold; skipping it saves four shadow maps a frame */ G.uSunColor.value.setRGB(0.75 * k, 0.9 * k, 1.2 * k); }
     U.uGroundC.value.set(G.uGroundBounce.value.x, G.uGroundBounce.value.y, G.uGroundBounce.value.z).multiplyScalar(1 / Math.PI);
     const n = full || this.first ? this.tiles : 1;
     for (let i = 0; i < n; i++) {

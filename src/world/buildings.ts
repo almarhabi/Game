@@ -92,7 +92,7 @@ export function building(C: Ctx, x0: number, z0: number, x1: number, z1: number,
       else { // service side: plinth, vents, a steel door, high windows
         M.tint = [0.9, 0.88, 0.86]; M.box('granite', 0, 0, 0, W, 0.55, 0.05, 'zy'); M.tint = tint; const n = Math.max(1, Math.floor(W / 4.2)); let px = 0; for (let i = 0; i < n; i++) { const w = 1.4, x = W * (i + 0.5) / n - w / 2, y = 2.1, h = 1.2; M.quad(wall, [px, 0.5, 0], [x, 0.5, 0], [x, gf, 0], [px, gf, 0]); M.quad(wall, [x, 0.5, 0], [x + w, 0.5, 0], [x + w, y, 0], [x, y, 0]); M.quad(wall, [x, y + h, 0], [x + w, y + h, 0], [x + w, gf, 0], [x, gf, 0]); windowUnit(M, wall, x, y, w, h, { frame: S.frame, kind: 0, tint: 0.5 }); C.sites[C.sites.length - 1].wins[q].push([x, y, w, h, 3]); px = x + w; } M.quad(wall, [px, 0.5, 0], [W, 0.5, 0], [W, gf, 0], [px, gf, 0]); if (W > 8) { M.tint = [1, 1, 1]; const x = W * 0.5 + (r() - 0.5) * 1.2; M.box('metald', x - 0.55, 0, 0, x + 0.55, 2.2, 0.06, 'zy'); M.box('alu', x + 0.38, 0.95, 0.06, x + 0.42, 1.15, 0.11, 'z'); } }
     }
-    M.frame(ox, base + gf, oz, q); facade(C, W, 0, o.floors, S, wall, tint, r, o.fronts[q], rich, org, o.holes);
+    M.frame(ox, base + gf, oz, q); facade(C, W, 0, o.floors, S, wall, tint, r, o.fronts[q], rich, { ...org, y: base + gf }, o.holes);
     // parapet
     M.frame(ox, top, oz, q); M.tint = tint; const ph = 1.05; M.quad(wall, [0, 0, 0], [W, 0, 0], [W, ph, 0], [0, ph, 0]); M.quad(wall, [W - 0.2, 0, -0.2], [0.2, 0, -0.2], [0.2, ph, -0.2], [W - 0.2, ph, -0.2]); M.tint = [1, 0.98, 0.95]; M.box(S.trim ? S.band : 'concrete', -0.05, ph, -0.25, W + 0.05, ph + 0.08, 0.06, ''); if (S.trim) M.box(S.band, -0.1, -0.1, 0, W + 0.1, 0.18, 0.28, 'z');
   });

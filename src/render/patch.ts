@@ -21,6 +21,9 @@ layout(location = 4) out highp vec4 gSun;      // unshadowed sun light (ray trac
 uniform float uObjFlag;
 vec2 octEnc(vec3 n){ n /= (abs(n.x) + abs(n.y) + abs(n.z)); vec2 e = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0); return e; }
 #ifdef STANDARD
+#if !defined(FWD) && !defined(NO_SHADOW)
+#define LAMP_SH
+#endif
 ${GLSL_COMMON}
 ${GLSL_WET}
 uniform float uSplitSun, uNight, uCapture; uniform vec3 uSkyAmb;
@@ -29,7 +32,7 @@ ${GLSL_PROBE}
 ${GLSL_INDIRECT}
 ${GLSL_FOG}
 #endif
-vec3 wpos, wnrm; float matAO = 1.0; vec4 sunOut = vec4(0.0);
+vec3 wpos, wnrm; float gH = -1.0, gPool = 0.0; /* relief of the ground 0..1 and how much water gathers there */ float matAO = 1.0; vec4 sunOut = vec4(0.0);
 #endif
 `;
   C.clipping_planes_fragment += /* glsl */`
@@ -96,10 +99,9 @@ float metalnessFactor = metalness;
       if (up > 0.9) {
         float n1 = texture2D(uNoise, wpos.xz * 0.031).r, n2 = texture2D(uNoise, wpos.xz * 0.19 + 0.21).g;
         float h = n1 * 0.78 + n2 * 0.22;
-        #ifdef USE_COLOR
-          h -= (1.0 - vColor.b) * 0.0;
-        #endif
-        float pd = smoothstep(1.0 - uPuddle * 0.62, 1.0 - uPuddle * 0.62 + 0.055, h) * expo;
+        float edge = 1.0 - uPuddle * 0.62; float pd = smoothstep(edge, edge + 0.055, h);
+        if (gH >= 0.0) { float level = clamp((h + gPool - edge + 0.10) / 0.26, 0.0, 1.0); pd = smoothstep(-0.10, 0.07, level * 1.32 - gH - 0.12); } // water rises through the joints and stones
+        pd *= expo;
         vec3 fl = vec3(0.0, 1.0, 0.0);
         if (uRain > 0.01) { float fade = exp(-length(vViewPosition) * 0.045); fl.xz += ripples(wpos.xz) * uRain * 0.075 * fade * mix(0.12, 1.0, pd); }
         fl = normalize(fl);
@@ -161,6 +163,9 @@ vec3 geometryClearcoatNormal = vec3( 0.0 );
   }
   {
     ivec2 cell; int id;
+    #ifdef LAMP_SH
+      lampN = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz); if (dot(lampN, cameraPosition - wpos) < 0.0) lampN = -lampN;
+    #endif
     if (gridCell(wpos, cell)) for (int k = 0; k < 12; k++) {
       if (!gridLight(cell, k, id)) break;
       vec3 Lw; vec3 col = evalLight(id, wpos, rVol, Lw);

@@ -73,15 +73,15 @@ void main(){ float uExp = max(textureLod(tExpo, vec2(0.5), 0.0).r, 0.012); vec4 
   for (int i = 0; i < 8; i++) { float a = float(i) * 2.399963 + rot; vec2 q = vUv + vec2(cos(a), sin(a)) * sqrt(float(i) + 1.0) * 0.6 * r * uTexel; vec4 g = textureLod(tHalf, q, 0.0); float k = step(abs(g.x - h.x), 0.05 * h.x) * exp(-dot(g.yz - h.yz, g.yz - h.yz) * 60.0); vec4 t = textureLod(tIn, q, 0.0); k *= 1.0 / (1.0 + max(t.r, max(t.g, t.b)) * uExp); s += t * k; w += k; } o = s / w; }`;
 
 /** Ray-marched participating media: sun shafts through the cascades + glow around lamps. */
-export const VOL_FRAG = H + `uniform sampler2D tHalf;\n` + GLSL_COMMON + REC + GLSL_CITY + /* glsl */`
+export const VOL_FRAG = H + `#define LAMP_SH1\nuniform sampler2D tHalf;\n` + GLSL_COMMON + REC + GLSL_CITY + /* glsl */`
 uniform int uVolSteps; uniform float uMie, uRoomDust; uniform vec3 uAmbFog;
 float hgp(float m, float g){ float k = 1.0 + g * g - 2.0 * g * m; return (1.0 - g * g) / (12.566 * k * sqrt(k)); }
 void main(){ float z = min(textureLod(tHalf, vUv, 0.0).x, 1e4); vec3 vp = viewPosZ(vUv, 1.0); vec3 rd = (uViewInv * vec4(vp, 0.0)).xyz; float len = length(rd); rd /= len; float D = min(z * len, 140.0);
   vec3 L = vec3(0.0); float T = 1.0; float prev = 0.0; float j = ign(gl_FragCoord.xy); int cv = volumeAt(uCamPos); float mu = dot(rd, uSunDir); float ph = mix(hgp(mu, 0.72), hgp(mu, -0.1), 0.35);
   for (int i = 0; i < uVolSteps; i++) { float a = (float(i) + 1.0) / float(uVolSteps); float x1 = a * a * D; float dt = x1 - prev; float x = prev + dt * j; prev = x1; vec3 p = uCamPos + rd * x;
     int v = volumeAt(p); float den = v >= 0 ? uRoomDust : uMie * exp(-max(p.y, 0.0) * 0.045); float e = den;
-    vec3 S = uSunColor * sunShadow1(p) * ph + (v >= 0 ? vec3(0.0) : uAmbFog + cityHaze(p) * 0.05);
-    ivec2 cell; int id; if (gridCell(p, cell)) for (int k = 0; k < 4; k++) { if (!gridLight(cell, k, id)) break; vec3 Lw; vec3 c = evalLight(id, p, v, Lw); S += c * hgp(dot(rd, Lw), 0.45) * 1.2; }
+    vec3 S = uSunColor * sunShadow1(p) * ph + (v >= 0 ? vec3(0.0) : uAmbFog + cityHaze(p) * 0.035);
+    ivec2 cell; int id; if (gridCell(p, cell)) for (int k = 0; k < 5; k++) { if (!gridLight(cell, k, id)) break; vec3 Lw; vec3 c = evalLight(id, p, v, Lw); S += min(c, vec3(6.0)) * hgp(dot(rd, Lw), 0.45) * 2.2; }
     float st = exp(-e * dt); L += T * S * (1.0 - st); T *= st; }
   o = vec4(L, T); }`;
 

@@ -25,5 +25,15 @@ export class Assets {
     if (!plain) this.tex(name + '_c', true).then(t => { m.map = rep(t); }); this.tex(name + '_n', false).then(t => { m.normalMap = rep(t); }); this.tex(name + '_m', false).then(t => { m.roughnessMap = rep(t); });
     this.mats.push(m); return m;
   }
+  /** A KTX2 texture array from assets/tex. */
+  array(file: string, srgb: boolean): Promise<THREE.Texture> { return this.track(this.ktx.loadAsync(`assets/tex/${file}.ktx2`).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = this.anis; t.needsUpdate = true; return t as THREE.Texture; })); }
+  /** Path-traced rooms: a colour array and a depth array, one layer per room. */
+  rooms(): Promise<[THREE.Texture, THREE.Texture]> {
+    const c = this.ktx.loadAsync('assets/rooms/rooms.ktx2').then(t => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.needsUpdate = true; return t as THREE.Texture; });
+    const d = fetch('assets/rooms/depth.webp').then(r => r.blob()).then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then(im => { const W = 1024, H = 512, nx = im.width / W, N = nx * im.height / H, o = new Uint8Array(W * H * N), cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d', { willReadFrequently: true })!;
+      for (let k = 0; k < N; k++) { g.drawImage(im, -(k % nx) * W, -Math.floor(k / nx) * H); const p = g.getImageData(0, 0, W, H).data; const at = k * W * H; for (let y = 0; y < H; y++) for (let x = 0, a = at + y * W, b = (H - 1 - y) * W * 4; x < W; x++, a++, b += 4) o[a] = p[b]; }
+      im.close(); const t = new THREE.DataArrayTexture(o, W, H, N); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.NearestFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t as THREE.Texture; });
+    return this.track(Promise.all([c, d]));
+  }
   model(name: string): Promise<GLTF> { let p = this.mc.get(name); if (!p) { p = this.track(this.gltf.loadAsync(`assets/models/${name}.glb`)); this.mc.set(name, p); } return p; }
 }

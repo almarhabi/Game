@@ -19,6 +19,11 @@ export const G = {
   uShadowMat: { value: M4(CASCADES) },
   /** x: texel world size, y: depth range (m), z: fade start distance, w: enabled */
   uShadowInfo: { value: Array.from({ length: CASCADES }, () => new THREE.Vector4(0.01, 200, 0, 1)) },
+  /** after dark the two sun atlases hold the shadow maps of the lamps nearest the camera instead: 4 large slots in uShadowNear, 12 small ones in uShadowFar */
+  uLampMat: { value: M4(16) },
+  /** near, far, width of the view at 1 m, strength */
+  uLampInf: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0.2, 10, 2, 0)) },
+  uLampRes: { value: new THREE.Vector2(1 / 1024, 1 / 512) },
   uShadowTaps: { value: new THREE.Vector2(6, 10) },
   uCapture: { value: 0 },
   uSkyAmb: { value: new THREE.Vector3(8, 9, 11) },
@@ -27,8 +32,9 @@ export const G = {
   uGridTex: { value: null as THREE.Texture | null },
   uGridInfo: { value: new THREE.Vector4(0, 0, 4, 128) },
   uCityA: { value: null as THREE.Data3DTexture | null },
-  uCityB: { value: null as THREE.Data3DTexture | null },
+  /** strength of the baked fill on surfaces, and of the glow it puts into haze */
   uCityK: { value: 0 },
+  uCityH: { value: 0 },
   uVolMin: { value: V3(MAX_VOLUMES) },
   uVolMax: { value: V3(MAX_VOLUMES) },
   uVolCount: { value: 0 },
