@@ -54,7 +54,7 @@ bool ssTrace(vec3 P, vec3 R, float jit, float maxD, out vec2 huv, out float conf
   float N = float(uSSRSteps); float prev = 0.0; float pz = -P.z;
   for (int i = 0; i < uSSRSteps; i++) { float t = (float(i) + jit) / N; t = c * t * mix(t, 1.0, 0.45); vec2 uv = s0 + dl * t; float z = 1.0 / mix(k0, k1, t); float sz = textureLod(tHalf, uv, 0.0).x; float dz = z - sz; float th = 0.12 + abs(z - pz) * 1.4 + z * 0.012;
     if (dz > 0.012 * z * 0.4 + 0.01 && dz < th) { float lo = prev, hi = t; for (int k = 0; k < 5; k++) { float m = 0.5 * (lo + hi); vec2 q = s0 + dl * m; float mz = 1.0 / mix(k0, k1, m); if (mz > textureLod(tHalf, q, 0.0).x) hi = m; else lo = m; }
-      huv = s0 + dl * hi; float fz = 1.0 / mix(k0, k1, hi); if (abs(fz - textureLod(tHalf, huv, 0.0).x) > th) { prev = t; pz = z; continue; }
+      huv = s0 + dl * hi; float fz = 1.0 / mix(k0, k1, hi); if (abs(fz - textureLod(tHalf, huv, 0.0).x) > 0.10 + fz * 0.010 + abs(z - pz) * 0.12) /* passed behind something thin */ { prev = t; pz = z; continue; }
       vec2 e = smoothstep(vec2(0.0), vec2(0.06), huv) * smoothstep(vec2(0.0), vec2(0.06), 1.0 - huv); conf = e.x * e.y; return conf > 0.0; }
     prev = t; pz = z; }
   return false; }

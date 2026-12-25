@@ -205,7 +205,7 @@ float fogT(vec3 ro, vec3 rd, float t){
 vec3 fogInscatter(vec3 rd){
   float mu = max(dot(rd, uSunDir), 0.0);
   vec3 sky = textureLod(uEnvSky, normalize(vec3(rd.x, 0.07 + max(rd.y, 0.0) * 0.5, rd.z)), 1.6).rgb * uEnvScale;
-  return sky * uFog.w + uSunColor * (0.004 * pow(mu, 8.0)) + uFog.z * mix(vec3(0.0050, 0.0021, 0.0027), vec3(0.0012, 0.0033, 0.0046), smoothstep(-0.5, 0.7, rd.x * 0.6 + rd.z * 0.5)) * exp(-max(rd.y, 0.0) * 3.5);
+  return sky * uFog.w + uSunColor * (0.004 * pow(mu, 8.0)) + uFog.z * mix(vec3(0.0026, 0.0021, 0.0027), vec3(0.0013, 0.0027, 0.0038), smoothstep(-0.5, 0.7, rd.x * 0.6 + rd.z * 0.5)) * exp(-max(rd.y, 0.0) * 3.5);
 }
 `;
 

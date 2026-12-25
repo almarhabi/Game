@@ -30,7 +30,7 @@ const halton = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /
 
 export class Pipeline {
   r: THREE.WebGLRenderer; q: Quality = QUALITY.high; w = 1; h = 1; sun: CascadedSun; lampSh: LampShadows; street: StreetProbe; grid = new LightGrid(); sky: Sky; rooms: Interiors; rt: RayTracer | null = null;
-  exposureBias = 0; neo = 1; bloomK = 0.045; fade = 1; grain = 0.022; reset = true; transparents = true; scaleMul = 1; vehDelta = new THREE.Matrix4(); mie = 0.0012; dust = 0.012;
+  exposureBias = 0; neo = 1; bloomK = 0.045; fade = 1; grain = 0.022; reset = true; transparents = true; scaleMul = 1; vehDelta = new THREE.Matrix4(); mie = 0.0012; dust = 0.0045;
   private gb!: THREE.WebGLRenderTarget; private half!: THREE.WebGLRenderTarget; private ao!: THREE.WebGLRenderTarget[]; private refl!: THREE.WebGLRenderTarget[]; private vol!: THREE.WebGLRenderTarget; private vol2!: THREE.WebGLRenderTarget; private streak!: THREE.WebGLRenderTarget; hdr!: THREE.WebGLRenderTarget; private scopy!: THREE.WebGLRenderTarget; private hist!: THREE.WebGLRenderTarget[]; private hi = 0; private bl: THREE.WebGLRenderTarget[] = []; private loc: THREE.WebGLRenderTarget[] = []; bounce: CityBounce; ground: GroundMirror; private groundOn = { value: 0 };
   private lum = rt(32, 32, THREE.FloatType, THREE.RGBAFormat, THREE.LinearFilter, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); private ex = [rt(1, 1, THREE.FloatType), rt(1, 1, THREE.FloatType)]; private exi = 0;
   private U: any; private M: Record<string, THREE.RawShaderMaterial> = {}; private prevVP = new THREE.Matrix4(); private frame = 0; private black: THREE.DataTexture; private grey: THREE.DataTexture; readonly halfFloatLinear: boolean;

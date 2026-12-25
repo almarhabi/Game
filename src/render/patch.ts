@@ -117,8 +117,8 @@ float metalnessFactor = metalness;
       #ifdef PUDDLE
       if (up > 0.9) {
         float n1 = texture2D(uNoise, wpos.xz * 0.031).r, n2 = texture2D(uNoise, wpos.xz * 0.19 + 0.21).g;
-        float h = n1 * 0.78 + n2 * 0.22;
-        float edge = 1.0 - uPuddle * 0.62; float pd = smoothstep(edge, edge + 0.055, h);
+        float h = n1 * 0.76 + n2 * 0.20 + (texture2D(uNoise, wpos.xz * 1.3 + 0.4).b - 0.5) * 0.075 + (texture2D(uNoise, wpos.zx * 7.1).r - 0.5) * 0.055;
+        float edge = 1.0 - uPuddle * 0.62; float pd = smoothstep(edge - 0.02, edge + 0.075, h);
         if (gH >= 0.0) { float level = clamp((h + gPool - edge + 0.15) / 0.26, 0.0, 1.0); pd = smoothstep(-0.10, 0.07, level * 1.32 - gH - 0.12); } // water rises through the joints and stones
         pd *= expo;
         vec3 fl = vec3(0.0, 1.0, 0.0);
