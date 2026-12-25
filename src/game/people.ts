@@ -7,9 +7,9 @@ import { FLAG_DYNAMIC, hook } from '../render/patch';
 import { heldModel, type HeldName } from './held';
 
 /** Motion-captured clips. Missing variants fall back to the other build's capture. */
-export type ClipName = 'walk' | 'walk2' | 'stroll' | 'slow' | 'cool' | 'brisk' | 'idle' | 'idle2' | 'look' | 'wait' | 'face' | 'stretch' | 'pace' | 'talk' | 'talk2' | 'talkx' | 'listen' | 'phone' | 'drink' | 'docs' | 'news' | 'bag' | 'trolley' | 'sit' | 'sit2' | 'sitt' | 'sitl' | 'sitn' | 'table' | 'tablet' | 'tables' | 'crouch' | 'sitdown' | 'standup';
+export type ClipName = 'walk' | 'walk2' | 'stroll' | 'slow' | 'cool' | 'brisk' | 'idle' | 'idle2' | 'look' | 'wait' | 'face' | 'stretch' | 'pace' | 'talk' | 'talk2' | 'talkx' | 'listen' | 'phone' | 'drink' | 'docs' | 'news' | 'bag' | 'trolley' | 'sit' | 'sit2' | 'sitt' | 'sitl' | 'sitn' | 'table' | 'tablet' | 'tables' | 'crouch' | 'sitdown' | 'standup' | 'run' | 'dust' | 'yawn' | 'scratch';
 /** What the arms are doing on top of the captured motion; solved each frame with two-bone inverse kinematics. */
-export type TaskName = '' | 'sweep' | 'wipe' | 'polish' | 'carry' | 'push' | 'text' | 'read' | 'eat' | 'sip' | 'cook' | 'water' | 'photo' | 'beads' | 'direct' | 'serve' | 'repair' | 'fish' | 'chop' | 'type' | 'cold';
+export type TaskName = '' | 'sweep' | 'wipe' | 'polish' | 'carry' | 'push' | 'text' | 'read' | 'eat' | 'sip' | 'cook' | 'water' | 'photo' | 'beads' | 'direct' | 'serve' | 'repair' | 'fish' | 'chop' | 'type' | 'cold' | 'call' | 'press' | 'wave' | 'point' | 'pick';
 /** cut: which recolouring suits the outfit; kid: size class; wear: offered in the player's wardrobe */
 export const LOOKS: Record<string, { sex: 'm' | 'f'; label: string; cut?: 'white' | 'any' | 'dark' | 'none'; kid?: boolean; wear?: boolean }> = {
   thobe_a: { sex: 'm', label: 'White thobe, red shemagh', cut: 'white', wear: true }, thobe_b: { sex: 'm', label: 'White thobe, white ghutra', cut: 'white', wear: true }, thobe_c: { sex: 'm', label: 'Thobe, no headdress', cut: 'white', wear: true }, casual: { sex: 'm', label: 'Casual shirt', cut: 'any', wear: true }, suit: { sex: 'm', label: 'Shirt and trousers', cut: 'white', wear: true },
@@ -50,14 +50,15 @@ export class Person {
   shelter(on: boolean) { if (on && (this.busyR || this.task)) on = false; if (on === !!this.brolly) return; if (!on) { this.brolly!.removeFromParent(); this.brolly = null; this.arm = []; return; } const c = clips!.m_phone; for (const n of ARM) { const t = c.tracks.find(t => t.name === n + '.quaternion'), b = this.body.getObjectByName(n); if (!t || !b) continue; const i = Math.floor(t.times.length * 0.5) * 4; this.arm.push({ b, q: new THREE.Quaternion().fromArray(t.values as any, i) }); if (n.endsWith('Hand')) this.hand = b; } this.brolly = umbrella(this.sd); this.root.add(this.brolly); this.hold(); }
   private hold() { if (!this.brolly || !this.hand) return; for (const a of this.arm) a.b.quaternion.copy(a.q); this.root.updateWorldMatrix(false, true); this.root.worldToLocal(this.brolly.position.setFromMatrixPosition(this.hand.matrixWorld)); this.brolly.position.z += 0.05; }
   root = new THREE.Group(); mixer: THREE.AnimationMixer; private acts = new Map<ClipName, THREE.AnimationAction>(); cur: ClipName | '' = ''; body: THREE.Object3D; private acc = 0; sex: 'm' | 'f'; head: THREE.Object3D | null = null; ready = true; gait: ClipName = 'walk'; kid = false;
-  private sd = 0; private arms: { R: Arm; L: Arm } | null = null; private spine: THREE.Object3D | null = null; private skins: { m: THREE.SkinnedMesh; g: THREE.BufferGeometry[] }[] = []; private lod = 0; private items: { o: THREE.Group; side: 'R' | 'L'; mount: Mount; name: HeldName }[] = []; private t = 0; private wt = 0; task: TaskName = ''; k = 1; private gy = 0; private gp = 0; private bend = 0;
+  private sd = 0; private arms: { R: Arm; L: Arm } | null = null; private spine: THREE.Object3D | null = null; private skins: { m: THREE.SkinnedMesh; g: THREE.BufferGeometry[] }[] = []; private lod = 0; private items: { o: THREE.Group; side: 'R' | 'L'; mount: Mount; name: HeldName }[] = []; private t = 0; private wt = 0; task: TaskName = ''; k = 1; private gy = 0; private gp = 0; private bend = 0; private thigh: THREE.Object3D | null = null; private kt = 0;
+  /** A short swing of the right leg. */ kick() { this.kt = 0.42; }
   /** world point the eyes follow, or null to leave the head to the captured motion */
   gaze: THREE.Vector3 | null = null;
   /** world point a hand reaches for: used when a parent holds a child's hand */
   link: { side: 'R' | 'L'; p: THREE.Vector3 } | null = null;
   constructor(src: THREE.Object3D, public look: string, seed = Math.random()) { this.sd = seed; const L = LOOKS[look]; this.kid = !!L.kid;
     this.body = cloneSkinned(src); this.root.add(this.body); this.sex = L.sex; this.mixer = new THREE.AnimationMixer(this.body); const v = Math.floor(seed * 9973) % VARIANTS; const B: Record<string, THREE.Object3D> = {}; this.body.traverse((o: any) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; o.material = outfit(o.material, look, v); this.skins.push({ m: o, g: lods(o.geometry) }); } if (o.name.startsWith('Bip01')) B[o.name] = o; });
-    this.head = B.Bip01_Head ?? null; this.spine = B.Bip01_Spine1 ?? null; this.root.updateWorldMatrix(false, true); if (this.head) this.k = _a.setFromMatrixPosition(this.head.matrixWorld).y / 1.60;
+    this.head = B.Bip01_Head ?? null; this.spine = B.Bip01_Spine1 ?? null; this.thigh = B.Bip01_R_Thigh ?? null; this.root.updateWorldMatrix(false, true); if (this.head) this.k = _a.setFromMatrixPosition(this.head.matrixWorld).y / 1.60;
     const mk = (S: 'R' | 'L'): Arm => { const g = (n: string) => B[`Bip01_${S}_${n}`]; const p = (o: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld); const up = g('UpperArm'), fore = g('Forearm'), hand = g('Hand'); return { up, fore, hand, thumb: g('Finger01') ?? hand, mid: g('Finger21') ?? hand, l1: p(up).distanceTo(p(fore)), l2: p(fore).distanceTo(p(hand)), s: S === 'L' ? 1 : -1 }; }; if (B.Bip01_R_UpperArm && B.Bip01_L_UpperArm) this.arms = { R: mk('R'), L: mk('L') };
     this.root.scale.setScalar(this.kid ? 0.92 + seed * 0.14 : 0.965 + seed * 0.07);
   }
@@ -74,8 +75,14 @@ export class Person {
   update(dt: number, dist: number) {
     this.acc += dt; const l = dist < 13 ? 0 : dist < 34 ? 1 : 2; if (l !== this.lod) { this.lod = l; for (const s of this.skins) { s.m.geometry = s.g[l]; s.m.castShadow = l < 2; } }
     if (this.acc < (dist > 45 ? 0.1 : dist > 22 ? 0.045 : 0)) return; const d = this.acc; this.acc = 0; this.t += d; this.mixer.update(d); if (this.brolly) this.hold();
-    if (this.arms && (this.task || this.wt > 0 || this.items.length || this.link || this.gaze || this.gy || this.gp)) this.post(d);
+    if (this.arms && (this.kt > 0 || this.task || this.wt > 0 || this.items.length || this.link || this.gaze || this.gy || this.gp)) this.post(d);
   }
+  /** Frees the bone texture and cached tracks; geometry and materials stay shared. */
+  dispose() { this.root.removeFromParent(); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.body); for (const s of this.skins) s.m.skeleton.dispose(); }
+  /** Seconds a one-shot clip takes. */
+  length(n: ClipName) { return this.action(n).getClip().duration; }
+  /** Where the eyes are, for others to look at. */
+  eyes(v: THREE.Vector3) { return this.head ? v.setFromMatrixPosition(this.head.matrixWorld) : v.copy(this.root.position).setY(this.root.position.y + 1.6); }
   private toWorld(b: THREE.Object3D, q: THREE.Quaternion) { return b.getWorldQuaternion(q); }
   /** Turns a bone by a world-space rotation. */
   private twist(b: THREE.Object3D, d: THREE.Quaternion) { b.parent!.getWorldQuaternion(_r); b.getWorldQuaternion(_s); b.quaternion.copy(_r.invert().multiply(_q.copy(d).multiply(_s))); b.updateWorldMatrix(false, true); }
@@ -109,13 +116,19 @@ export class Person {
       case 'repair': { const f = Math.sin(t * 2.3) * smooth(-0.3, 0.3, Math.sin(t * 0.6)); this.reach(R, -0.14, 0.92 + 0.06 * f, 0.66, w); this.reach(L, 0.20, 0.95, 0.62, w); put('spanner', -0.14, 0.93 + 0.06 * f, 0.72, o => o.rotation.set(1.2, 0, 0.7 * f)); pitch = 0.3; break; }
       case 'fish': { const f = 0.02 * Math.sin(t * 0.9); this.reach(R, -0.10, 0.98 + f, 0.26, w); this.reach(L, 0.10, 1.14 + f, 0.44, w); put('rod', -0.02, 1.0 + f, 0.31, o => o.rotation.set(f * 1.4, 0.1, 0)); break; }
       case 'type': { const f = t * 8; this.reach(R, -0.12 + 0.02 * Math.sin(f), 0.80 + 0.008 * Math.sin(f * 1.7), 0.42, w); this.reach(L, 0.12 + 0.02 * Math.sin(f * 0.8), 0.80 + 0.008 * Math.sin(f * 1.3), 0.42, w); pitch = 0.24; break; }
+      case 'call': { this.reach(R, -0.125, 1.53, 0.085, w, 1.0); put('phone', -0.092, 1.575, 0.045, o => o.rotation.set(0.32, -1.45, 0)); pitch = 0.04; break; }
+      case 'press': { const f = Math.max(0, Math.sin(t * 3.7)); this.reach(R, -0.07 + 0.03 * Math.sin(t * 1.3), 1.18 + 0.04 * Math.sin(t * 0.9), 0.36 + 0.07 * f, w, 0.6); pitch = 0.24; break; }
+      case 'wave': { this.reach(R, -0.34 + 0.07 * Math.sin(t * 9), 1.62, 0.20, w, 0.9); break; }
+      case 'point': { this.reach(R, -0.30, 1.40 + 0.02 * Math.sin(t * 2), 0.52, w, 0.4); break; }
+      case 'pick': { const T = 3.4, f = (t % T) / T, u = smooth(0.05, 0.35, f) * (1 - smooth(0.6, 0.9, f)); this.reach(R, -0.12 + 0.10 * Math.sin(Math.floor(t / T) * 2.1), 0.92 + 0.04 * (1 - u), 0.24 + 0.32 * u, w, 0.6); pitch = 0.42; break; }
       case 'cold': { this.reach(R, 0.10, 1.12, 0.17, w, 1.1); this.reach(L, -0.10, 1.10, 0.19, w, 1.1); break; }
     }
+    if (this.kt > 0 && this.thigh) { this.kt -= d; const u = 1 - Math.max(0, this.kt) / 0.42, a = u < 0.35 ? 0.55 * smooth(0, 0.35, u) : 0.55 - 1.45 * smooth(0.35, 0.62, u) + 0.9 * smooth(0.62, 1, u); this.twist(this.thigh, new THREE.Quaternion().setFromAxisAngle(_e.set(1, 0, 0).applyQuaternion(this.root.quaternion), a)); }
     if (this.link) this.reach(this.arms![this.link.side], 0, 0, 0, 1, 0.3, this.link.p);
     // the head follows what the eyes are on, within what a neck allows
     let ty = 0, tp = pitch * w; if (this.gaze && this.head) { _a.setFromMatrixPosition(this.head.matrixWorld); _b.copy(this.gaze).sub(_a); const e = Math.atan2(_b.x, _b.z) - this.root.rotation.y, y = Math.atan2(Math.sin(e), Math.cos(e)); if (Math.abs(y) < 1.9) { ty = Math.max(-1.05, Math.min(1.05, y)); tp = Math.max(-0.35, Math.min(0.5, -Math.atan2(_b.y - 0.08, Math.hypot(_b.x, _b.z)))); } } const h = Math.min(1, d * 4.5); this.gy += (ty - this.gy) * h; this.gp += (tp - this.gp) * h; if (Math.abs(this.gy) < 0.002 && !ty) this.gy = 0; if (Math.abs(this.gp) < 0.002 && !tp) this.gp = 0;
     if (this.head && (this.gy || this.gp)) { const yq = new THREE.Quaternion().setFromAxisAngle(UP, this.gy), ax = _e.set(1, 0, 0).applyQuaternion(this.root.quaternion).applyQuaternion(yq); this.twist(this.head, new THREE.Quaternion().setFromAxisAngle(ax, this.gp).multiply(yq)); }
-    for (const i of this.items) { const A = this.arms![i.side], o = i.o; if (i.mount === 'back') { if (this.spine) { this.root.worldToLocal(o.position.setFromMatrixPosition(this.spine.matrixWorld)); o.position.y += 0.10 * k; o.position.z -= 0.13 * k; } continue; } if (i.mount === 'task') { if (!this.task) this.grip(A, o.position); continue; }
+    for (const i of this.items) { const A = this.arms![i.side], o = i.o; if (i.mount === 'back') { if (this.spine) { this.root.worldToLocal(o.position.setFromMatrixPosition(this.spine.matrixWorld)); o.position.y += 0.10 * k; o.position.z -= 0.13 * k; } continue; } if (this.task === 'call' && i.name === 'phone') continue; if (i.mount === 'task') { if (!this.task) this.grip(A, o.position); continue; }
       this.grip(A, o.position); if (i.mount === 'hang') { const z0 = o.userData.z ?? o.position.z; o.userData.z = z0 + (o.position.z - z0) * Math.min(1, d * 7); o.rotation.set(THREE.MathUtils.clamp((o.position.z - o.userData.z) * 2.2, -0.35, 0.35), i.name === 'suitcase' ? 0 : 0.12 * A.s, 0); if (i.name === 'suitcase') { o.position.y = 0.83; } }
       else if (i.mount === 'face' && this.head) { this.root.worldToLocal(_a.setFromMatrixPosition(this.head.matrixWorld)); _a.y += 0.05; _b.copy(o.position).sub(_a); if (i.name === 'news') { o.position.x = 0; o.position.z += 0.07; _b.x = 0; } if (i.name === 'clip' || i.name === 'book') o.position.x += -A.s * 0.06; const n = _b.normalize(); if (this.cur === 'phone') { o.rotation.set(0.25, -A.s * 1.35, 0); o.position.y += 0.02; } else o.quaternion.setFromUnitVectors(_c.set(0, 0, 1), n); }
       else o.rotation.set(0, 0, 0); }

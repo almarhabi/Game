@@ -75,7 +75,7 @@ export const roadHook = {
     vec2 dx = dFdx(q), dy = dFdy(q); float s1 = 0.46, s2 = 0.36; Scan S = scanV(q * s1, 12.0, dx * s1, dy * s1, texture2D(uNoise, q * 0.013).r); S.c *= 0.95;
     // resurfaced cut-outs with a poured tar edge
     vec2 pc = vec2(s, t) / vec2(3.4, 9.1), pi_ = floor(pc); vec2 ph = h22(pi_ + floor(wpos.xz / 90.0)); vec2 pr = (fract(pc) - 0.5) * vec2(3.4, 9.1) + wob, pe = vec2(0.5 + ph.x * 1.0, 0.8 + ph.y * 3.0); vec2 pd2 = abs(pr) - pe; float sd = max(pd2.x, pd2.y); float has = step(0.60, fract(ph.x * 7.31 + ph.y * 3.7)); float ins = has * (1.0 - smoothstep(-0.004, 0.004 + px, sd)); float tarE = has * (1.0 - smoothstep(0.022 + 0.02 * n2, 0.030 + 0.02 * n2 + px, abs(sd)));
-    if (ins > 0.01) { Scan P = scan(q * s2 + ph, 13.0, dx * s2, dy * s2); P.c *= mix(0.22, 0.42, ph.y); P.h = P.h * 0.5 + 0.35; S = mixS(S, P, ins); }
+    if (ins > 0.01) { Scan P = scan(q * s2 + ph, 13.0, dx * s2, dy * s2); P.c *= mix(0.22, 0.42, ph.y); P.h = mix(S.h, P.h, 0.45) + 0.02; S = mixS(S, P, ins); }
     vec3 base = S.c; roughnessFactor = clamp(S.a * 1.02, 0.4, 1.0); float h = S.h; vec3 paint = vec3(0.0); float pa = 0.0; float dark = 0.0, trk = 0.0;
     base *= 0.86 + 0.28 * n3; 
     if (kind > 0.5) {
