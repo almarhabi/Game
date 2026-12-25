@@ -2,8 +2,14 @@ import * as THREE from 'three';
 import { G, MAX_VOLUMES } from './globals';
 import { draw, pass, rt } from './fsq';
 
+export interface Footprint { x0: number; z0: number; x1: number; z1: number }
+/** Shared by the bakes: a column of the city is solid between its underside (0 inside buildings) and its top. */
+export const GLSL_COLUMN = `uniform sampler2D uH, uB; uniform vec4 uHR;
+    vec2 col(vec2 p){ vec2 u = (p - uHR.xy) * uHR.zw; if (any(lessThan(u, vec2(0.0))) || any(greaterThan(u, vec2(1.0)))) return vec2(0.0); return vec2(textureLod(uH, u, 0.0).r, textureLod(uB, u, 0.0).r); }\n`;
+export const Under = { value: null as THREE.Texture | null };
+
 /** Top-down height capture of the static city: drives rain occlusion, puddles and the sky-visibility bake. */
-export function bakeHeight(r: THREE.WebGLRenderer, scene: THREE.Scene, rect: { x0: number; z0: number; x1: number; z1: number }, size: number, layer: number) {
+export function bakeHeight(r: THREE.WebGLRenderer, scene: THREE.Scene, rect: { x0: number; z0: number; x1: number; z1: number }, size: number, layer: number, solid: Footprint[] = []) {
   const w = rect.x1 - rect.x0, d = rect.z1 - rect.z0; const top = 120;
   const cam = new THREE.OrthographicCamera(-w / 2, w / 2, d / 2, -d / 2, 1, top + 20); cam.position.set((rect.x0 + rect.x1) / 2, top, (rect.z0 + rect.z1) / 2); cam.up.set(0, 0, -1); cam.lookAt(cam.position.x, 0, cam.position.z); cam.layers.set(layer); cam.updateMatrixWorld(true);
   const t = rt(size, size, THREE.FloatType, THREE.RedFormat, THREE.NearestFilter, { depthBuffer: true });
@@ -14,24 +20,27 @@ export function bakeHeight(r: THREE.WebGLRenderer, scene: THREE.Scene, rect: { x
     p = modelMatrix * p; vY = p.y; gl_Position = projectionMatrix * viewMatrix * p; }`, fragmentShader: `varying float vY; void main(){ gl_FragColor = vec4(vY); }` });
   m.onBeforeCompile = () => {}; m.customProgramCacheKey = () => 'height';
   const bg = scene.background; scene.background = null; scene.overrideMaterial = m; const cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha(); r.setClearColor(0x000000, 0); const s = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
-  r.setRenderTarget(t); r.clear(); r.render(scene, cam); r.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg; r.setClearColor(cc, ca); r.shadowMap.autoUpdate = s;
+  r.setRenderTarget(t); r.clear(); r.render(scene, cam);
+  // the same city from just above head height, looking up: where a roof hangs over open ground
+  const up = new THREE.OrthographicCamera(-w / 2, w / 2, d / 2, -d / 2, 0.05, 60); up.position.set(cam.position.x, 2.05, cam.position.z); up.up.set(0, 0, 1); up.lookAt(cam.position.x, 100, cam.position.z); up.layers.set(layer); up.updateMatrixWorld(true);
+  const t2 = rt(size >> 1, size >> 1, THREE.FloatType, THREE.RedFormat, THREE.NearestFilter, { depthBuffer: true }); r.setClearColor(0xffffff, 1); r.setRenderTarget(t2); r.clear(); r.render(scene, up); r.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg; r.setClearColor(cc, ca); r.shadowMap.autoUpdate = s;
   // image rows run bottom-up = +z → flip so v grows with z
   const f = rt(size, size, THREE.FloatType, THREE.RedFormat, THREE.NearestFilter); const fm = pass(`in vec2 vUv; out vec4 o; uniform sampler2D t; void main(){ o = textureLod(t, vec2(vUv.x, 1.0 - vUv.y), 0.0); }`, { t: { value: t.texture } }); draw(r, fm, f); r.setRenderTarget(null); t.dispose(); fm.dispose(); m.dispose();
+  const g = rt(size >> 1, size >> 1, THREE.FloatType, THREE.RedFormat, THREE.NearestFilter), n = Math.min(solid.length, 120); const um = pass(`in vec2 vUv; out vec4 o; uniform sampler2D t; uniform vec4 uS[120]; uniform int uN; uniform vec4 uR; void main(){ vec2 q = uR.xy + vUv * uR.zw; float b = textureLod(t, vUv, 0.0).r; if (b < 2.4) b = 0.0; for (int i = 0; i < uN; i++) if (all(greaterThan(q, uS[i].xy)) && all(lessThan(q, uS[i].zw))) b = 0.0; o = vec4(b); }`, { t: { value: t2.texture }, uN: { value: n }, uR: { value: new THREE.Vector4(rect.x0, rect.z0, w, d) }, uS: { value: Array.from({ length: 120 }, (_, i) => i < n ? new THREE.Vector4(solid[i].x0, solid[i].z0, solid[i].x1, solid[i].z1) : new THREE.Vector4()) } }); draw(r, um, g); r.setRenderTarget(null); t2.dispose(); um.dispose(); Under.value = g.texture;
   G.uHeightTex.value = f.texture; G.uHeightRect.value.set(rect.x0, rect.z0, 1 / w, 1 / d); return f;
 }
 
 /** Directional sky visibility (SH-L1) in a 3D texture; gives street canyons and overhangs real large-scale occlusion. */
 export function bakeVisibility(r: THREE.WebGLRenderer, min: THREE.Vector3, size: THREE.Vector3, nx: number, ny: number, nz: number) {
   const t = new THREE.WebGL3DRenderTarget(nx, nz, ny, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
-  const m = pass(`in vec2 vUv; out vec4 o; uniform sampler2D uH; uniform vec4 uHR; uniform vec3 uMin, uSize; uniform float uY;
-    float H(vec2 p){ vec2 u = (p - uHR.xy) * uHR.zw; if (any(lessThan(u, vec2(0.0))) || any(greaterThan(u, vec2(1.0)))) return 0.0; return textureLod(uH, u, 0.0).r; }
-    void main(){ vec3 p = uMin + vec3(vUv.x, uY, vUv.y) * uSize; vec4 s = vec4(0.0); const int N = 72; float inside = step(p.y + 0.6, H(p.xz)); p.y += inside * 0.5;
-      for (int i = 0; i < N; i++) { float z = (float(i) + 0.5) / float(N); float a = float(i) * 2.39996323; float q = sqrt(1.0 - z * z); vec3 d = vec3(cos(a) * q, z, sin(a) * q); float vis = 1.0; float st = 1.1;
-        for (int k = 0; k < 26; k++) { vec3 x = p + d * st; if (x.y > 70.0) break; float h = H(x.xz); if (h > x.y && h > p.y + 0.4) { vis = 0.0; break; } st *= 1.19; st += 0.25; }
+  const m = pass(`in vec2 vUv; out vec4 o; uniform vec3 uMin, uSize; uniform float uY; ${GLSL_COLUMN}
+    void main(){ vec3 p = uMin + vec3(vUv.x, uY, vUv.y) * uSize; vec4 s = vec4(0.0); const int N = 72; vec2 c0 = col(p.xz); float inside = c0.x > p.y + 0.6 && c0.y < p.y ? 1.0 : 0.0; p.y += inside * 0.5;
+      for (int i = 0; i < N; i++) { float z = (float(i) + 0.5) / float(N); float a = float(i) * 2.39996323; float q = sqrt(1.0 - z * z); vec3 d = vec3(cos(a) * q, z, sin(a) * q); float vis = 1.0; float st = 0.9, py = p.y;
+        for (int k = 0; k < 28; k++) { vec3 x = p + d * st; if (py > 70.0) break; vec2 h = col(x.xz); if (h.x > max(py, p.y + 0.4) && h.y < x.y) { vis = 0.0; break; } py = x.y; st *= 1.19; st += 0.22; }
         s += vis * vec4(1.0, d) * vec4(1.0, 2.0, 2.0, 2.0); }
       s /= float(N); // clamped-cosine projection of the visible sky, normalised so an open horizon gives 1 facing up
       o = vec4(clamp(s.x * 0.62, 0.0, 1.0), clamp(s.y * 0.5 * 0.55 + 0.5, 0.0, 1.0), clamp(s.z * 0.38 * 0.5 + 0.5, 0.0, 1.0), clamp(s.w * 0.5 * 0.55 + 0.5, 0.0, 1.0)); }`,
-    { uH: G.uHeightTex, uHR: G.uHeightRect, uMin: { value: min }, uSize: { value: size }, uY: { value: 0 } });
+    { uH: G.uHeightTex, uB: Under, uHR: G.uHeightRect, uMin: { value: min }, uSize: { value: size }, uY: { value: 0 } });
   for (let k = 0; k < ny; k++) { m.uniforms.uY.value = (k + 0.5) / ny; draw(r, m, t as any, k); }
   r.setRenderTarget(null); m.dispose(); G.uVisTex.value = t.texture; G.uVisMin.value.copy(min); G.uVisSize.value.copy(size); 
   // texture axes are (x, z, y): handled by the swizzle in skyVis()

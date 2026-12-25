@@ -6,6 +6,7 @@ export const SceneCopy = { tScene: { value: null as THREE.Texture | null }, uSce
 
 /** Rain on glass: beads and runners that refract the scene behind them. Wipers clear their own arcs on the windscreen. */
 export function glassHook<T extends THREE.Material>(m: T, kind: 'car' | 'window'): T {
+  m.defines = { ...(m.defines ?? {}), GLASS: '' }; m.premultipliedAlpha = true;
   return hook(m, {
     key: 'glass' + kind, vertexPars: 'varying vec3 vObj; varying vec3 vObjN;', vertex: 'vObj = position; vObjN = normal;',
     pars: /* glsl */`varying vec3 vObj; varying vec3 vObjN; uniform sampler2D tScene; uniform float uSceneOn, uSpeed; uniform vec4 uWipe; vec4 gRain = vec4(0.0);

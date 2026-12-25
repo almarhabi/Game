@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { G } from './globals';
 import { draw, pass } from './fsq';
 
-const S = 128, M = 6;
+const S = 256, M = 7;
 /**
  * Reflections of the street itself. One face of a small cube map is rendered around the player per frame, filtered into
  * a chain of roughness levels and faded into the map that cars, glass, metal and wet ground reflect when nothing

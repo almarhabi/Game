@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Assets } from '../core/assets';
-import { GAITS, makePerson, type ClipName, type Person, type TaskName } from '../game/people';
+import { GAITS, makePerson, throng, type ClipName, type Person, type TaskName } from '../game/people';
 import type { HeldName } from '../game/held';
 import { BLOCKS, PROM, SIDEWALK, type Block } from '../world/layout';
 import { JUNCTIONS } from '../world/street';
@@ -44,7 +44,7 @@ export class Crowd {
   peds: Ped[] = []; group = new THREE.Group(); statics: { p: Person; pos: THREE.Vector3 }[] = []; private r = rng(99); paths: Path[] = []; onScare: (p: THREE.Vector3) => void = () => {};
   hour = 20; view: THREE.Camera | null = null; /** how many placed people may be on show at once */ cap = 40; signal: Float32Array | number[] = []; private green: number[] = []; private acts: Actor[] = []; private rank = 0; private making = 0; private chats = new Map<number, { t: number; who: Actor | null }>(); private grid = new Map<number, Box[]>(); private walkways: V2[][] = []; crossings: Cross[] = []; private fresh = 4; private n = 0; private heading = new THREE.Vector3(); private last = new THREE.Vector3();
   constructor(public as: Assets, scene: THREE.Scene, boxes: Box[] = []) {
-    scene.add(this.group); this.group.name = 'crowd'; for (const b of boxes) { if (b[4] < 0.36 || b[1] > 1.3 || (b[3] - b[0]) * (b[5] - b[2]) > 9000) continue; for (let i = Math.floor(b[0] / 4); i <= Math.floor(b[3] / 4); i++) for (let j = Math.floor(b[2] / 4); j <= Math.floor(b[5] / 4); j++) { const k = i * 4096 + j; let l = this.grid.get(k); if (!l) this.grid.set(k, l = []); l.push(b); } }
+    scene.add(this.group); this.group.name = 'crowd'; this.group.add(throng.group); for (const b of boxes) { if (b[4] < 0.36 || b[1] > 1.3 || (b[3] - b[0]) * (b[5] - b[2]) > 9000) continue; for (let i = Math.floor(b[0] / 4); i <= Math.floor(b[3] / 4); i++) for (let j = Math.floor(b[2] / 4); j <= Math.floor(b[5] / 4); j++) { const k = i * 4096 + j; let l = this.grid.get(k); if (!l) this.grid.set(k, l = []); l.push(b); } }
     for (const b of BLOCKS) this.paths.push(this.path(this.ring(b, 2.55), true)); for (const x of [PROM.x1 - 6, PROM.x0 + 5.4]) this.paths.push(this.path([[x, -195], [x, 195]], false)); this.zebras();
   }
   /** True when a body of radius r fits at x, z. */
@@ -97,7 +97,7 @@ export class Crowd {
         const all: Ped[] = ps.map(p => ({ p, path: this.paths[0], S: 0, dir: 1, lat: 0, off: (this.r() - 0.5) * 2.2, v: 0, want: 1.2, pos: new THREE.Vector3(), yaw: 0, mode: 'walk', t: 0, scared: 0, wetOk: this.r() < 0.72, push: new THREE.Vector2(), mates: [], lead: null, slot: 0, goal: null, spot: null, cross: null, cool: 5 + this.r() * 20, look: 0, habit: '', kids: ps.some(p => p.kid), hand: null, speech: this.r() * 8 } as Ped)); const lead = all[0];
         all.forEach((d, i) => { d.mates = all.filter(o => o !== d); if (i) { d.lead = lead; d.slot = i; } d.p.gait = this.gait(d.p); }); let want = Math.min(...all.map(d => (GAITS[d.p.sex][d.p.gait] ?? 1.1) * (0.97 + this.r() * 0.14))); if (all.some(d => d.p.kid)) want = Math.min(want, 1.0); for (const d of all) { d.want = want; if (all.length > 1) { const best = (['stroll', 'slow', 'cool', 'walk', 'walk2'] as ClipName[]).sort((a, b) => Math.abs((GAITS[d.p.sex][a] ?? 1) - want) - Math.abs((GAITS[d.p.sex][b] ?? 1) - want)); d.p.gait = best[0]; } this.kit(d); this.group.add(d.p.root); this.peds.push(d); }
         const kid = all.find(d => d.p.kid); if (kid && !kid.p.has('balloon')) { kid.hand = lead; }
-        this.place(lead, near, 5, 75);
+        this.place(lead, near, 5, 110);
       }));
     } await Promise.all(jobs);
   }
@@ -113,17 +113,18 @@ export class Crowd {
 
   /* ---------- every frame ---------- */
   update(dt: number, cam: THREE.Vector3, danger: { p: THREE.Vector3; v: THREE.Vector3; r: number }[], range: number) {
-    if (_v.copy(cam).sub(this.last).lengthSq() > 200) { this.fresh = Math.max(this.fresh, 3); this.last.copy(cam); }
+    throng.begin(); if (_v.copy(cam).sub(this.last).lengthSq() > 200) { this.fresh = Math.max(this.fresh, 3); this.last.copy(cam); }
     this.heading.lerp(_v.copy(cam).sub(this.last).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 40), Math.min(1, dt * 2)); this.last.copy(cam); this.fresh -= dt; for (let i = 0; i < this.signal.length; i++) this.green[i] = this.signal[i] > 1.5 ? (this.green[i] ?? 0) + dt : 0;
     for (const s of this.statics) { const d = s.pos.distanceTo(cam); s.p.root.visible = d < range * 0.6; if (s.p.root.visible) s.p.update(dt, d); }
     this.play(dt, cam, range); const quota = Math.round(this.n * busy(this.hour)); let on = 0; for (const d of this.peds) if (d.mode !== 'off') on++; const rain = G.uRain.value > 0.12;
     for (const d of this.peds) { if (d.lead) continue; const all = d.mates.length ? [d, ...d.mates] : [d];
-      if (d.mode === 'off') { if (on < quota && !(d.kids && (this.hour > 23 || this.hour < 7)) && this.place(d, cam, 45, 88, true)) on += all.length; continue; }
-      const dist = Math.hypot(d.pos.x - cam.x, d.pos.z - cam.z); if (dist > 100) { if (on > quota || (d.kids && (this.hour > 23 || this.hour < 7))) { for (const o of all) { o.mode = 'off'; o.p.root.visible = false; } on -= all.length; continue; } if (!this.place(d, cam, 45, 88, true)) continue; }
+      if (d.mode === 'off') { if (on < quota && !(d.kids && (this.hour > 23 || this.hour < 7)) && this.place(d, cam, 45, 125, true)) on += all.length; continue; }
+      const dist = Math.hypot(d.pos.x - cam.x, d.pos.z - cam.z); if (dist > 138) { if (on > quota || (d.kids && (this.hour > 23 || this.hour < 7))) { for (const o of all) { o.mode = 'off'; o.p.root.visible = false; } on -= all.length; continue; } if (!this.place(d, cam, 45, 125, true)) continue; }
       for (const o of all) this.step(o, dt, cam, danger, rain); }
     for (const d of this.peds) { if (d.mode === 'off') continue; const dist = Math.hypot(d.pos.x - cam.x, d.pos.z - cam.z), p = d.p; p.root.visible = dist < range; if (!p.root.visible) continue; p.root.position.copy(d.pos); p.root.rotation.y = d.yaw;
       if (d.hand && d.mode === 'walk' && d.hand.mode === 'walk' && d.v > 0.1) { const o = d.hand, gap = Math.hypot(o.pos.x - d.pos.x, o.pos.z - d.pos.z); if (gap < 0.95) { const rx = -Math.cos(o.yaw), rz = Math.sin(o.yaw), right = (d.pos.x - o.pos.x) * rx + (d.pos.z - o.pos.z) * rz > 0; const w = d.p.link?.p ?? new THREE.Vector3(); w.set(d.pos.x + (o.pos.x - d.pos.x) * 0.40, d.pos.y + 0.80, d.pos.z + (o.pos.z - d.pos.z) * 0.40); d.p.link = { side: right ? 'L' : 'R', p: w }; o.p.link = { side: right ? 'R' : 'L', p: w }; } else { d.p.link = null; o.p.link = null; } } else if (d.hand) { d.p.link = null; d.hand.p.link = null; }
       this.eyes(d, dt, cam, dist); p.shelter(rain && d.wetOk && !p.link && d.mode !== 'sit' && d.mode !== 'use'); p.update(dt, dist); }
+    throng.end();
   }
   /** Friends look at each other, strangers glance at the player, crossers check the traffic. */
   private eyes(d: Ped, dt: number, cam: THREE.Vector3, dist: number) {
@@ -181,7 +182,7 @@ export class Crowd {
   /* ---------- people with an occupation ---------- */
   private wanted(o: Actor) { return open(o.a.h, this.hour) && (o.stay || G.uRain.value < 0.12); }
   private play(dt: number, cam: THREE.Vector3, range: number) {
-    if ((this.rank -= dt) < 0) { this.rank = 0.4; const R = Math.min(range * 0.85, 78); for (const o of this.acts) o.d = Math.hypot(o.pos.x - cam.x, o.pos.z - cam.z); const near = this.acts.filter(o => o.d < R && this.wanted(o)).sort((a, b) => a.d - b.d), show = new Set(near.slice(0, this.cap));
+    if ((this.rank -= dt) < 0) { this.rank = 0.4; const R = Math.min(range * 0.85, 120); for (const o of this.acts) o.d = Math.hypot(o.pos.x - cam.x, o.pos.z - cam.z); const near = this.acts.filter(o => o.d < R && this.wanted(o)).sort((a, b) => a.d - b.d), show = new Set(near.slice(0, this.cap));
       for (const o of this.acts) { if (o.p && !show.has(o)) { if (o.d > R + 8 || !this.seen(o.pos.x, o.pos.z) || o.d > 50) { o.p.dispose(); o.p = null; } } else if (!o.p && !o.busy && show.has(o) && this.making < (this.fresh > 0 ? 9 : 3) && (this.fresh > 0 || o.d > 24 || !this.seen(o.pos.x, o.pos.z))) void this.enter(o); } }
     const groups = new Map<number, Actor[]>(); for (const o of this.acts) { if (!o.p) continue; o.d = Math.hypot(o.pos.x - cam.x, o.pos.z - cam.z); if (o.a.chat !== undefined) { let l = groups.get(o.a.chat); if (!l) groups.set(o.a.chat, l = []); l.push(o); } else if (o.a.route) this.route(o, dt); else if (o.a.game === undefined) this.idle(o, dt); }
     for (const g of this.games) this.match(g, dt, cam, range);

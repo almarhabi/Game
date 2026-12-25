@@ -10,7 +10,7 @@ export function loadSurfaces(as: Assets) {
 export const SURF_PARS = /* glsl */`
 uniform highp sampler2DArray tSurfC; uniform highp sampler2DArray tSurfN;
 struct Scan { vec3 c; vec2 n; float h, a; };
-Scan scan(vec2 uv, float l, vec2 dx, vec2 dy){ vec4 N = textureGrad(tSurfN, vec3(uv, l), dx, dy); Scan s; s.c = textureGrad(tSurfC, vec3(uv, l), dx, dy).rgb; s.n = N.xy * 2.0 - 1.0; s.h = N.z; s.a = N.w; return s; }
+Scan scan(vec2 uv, float l, vec2 dx, vec2 dy){ dx *= uMip.y; dy *= uMip.y; vec4 N = textureGrad(tSurfN, vec3(uv, l), dx, dy); Scan s; s.c = textureGrad(tSurfC, vec3(uv, l), dx, dy).rgb; s.n = N.xy * 2.0 - 1.0; s.h = N.z; s.a = N.w; return s; }
 Scan mixS(Scan a, Scan b, float k){ a.c = mix(a.c, b.c, k); a.n = mix(a.n, b.n, k); a.h = mix(a.h, b.h, k); a.a = mix(a.a, b.a, k); return a; }
 vec2 h22(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
 // the same scan without its tile showing: two shifted copies, blended where they agree in height
@@ -49,19 +49,22 @@ export const wallHook = (mode: WallMode = 'stone', extra = '') => ({ key: 'wall5
 }`.replace(/h2r\(/g, mode === 'stone' ? 'h2s(' : 'h22('), ...(mode === 'stone' ? { pars: '#define wnrmG normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz)\nvec2 h2s(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }\n' } : {}) });
 
 /** Pavements: a different scanned paving on every block, with parallax close by and joints that fill with dirt, moss and water. */
-export const paveHook = {
-  key: 'pave3', pars: SURF_PARS + /* glsl */`
+const pave = (key: string, prom: boolean) => ({
+  key, pars: SURF_PARS + /* glsl */`
     vec2 relief(vec2 q, float sc, float l, float depth, vec2 dx, vec2 dy, float k){ vec3 V = normalize(cameraPosition - wpos); if (k < 0.02 || V.y < 0.06) return q; vec2 st = -V.xz / max(V.y, 0.22) * depth * k; const float N = 14.0; float j = ign(gl_FragCoord.xy), hp = 1.0, tp = 0.0; for (float i = 0.0; i < N; i += 1.0) { float t = (i + j) / N; float h = textureGrad(tSurfN, vec3((q + st * t) * sc, l), dx, dy).z; if (h >= 1.0 - t) { float a = h - (1.0 - t), b = (1.0 - tp) - hp; return q + st * mix(t, tp, clamp(a / max(a + b, 1e-4), 0.0, 1.0)); } hp = h; tp = t; } return q + st; }`,
   surface: /* glsl */`{ float px = max(fwidth(wpos.x), fwidth(wpos.z)), nr = clamp(1.4 - px * 30.0, 0.0, 1.0); vec2 q = wpos.xz;
     float bx = step(-154.0, q.x) + step(-40.0, q.x) + step(60.0, q.x) + step(160.0, q.x), bz = step(-180.0, q.y) + step(-90.0, q.y) + step(0.0, q.y) + step(90.0, q.y) + step(180.0, q.y); float hb = fract(sin(bx * 12.9898 + bz * 78.233) * 43758.5453);
-    float l = hb < 0.30 ? 11.0 : hb < 0.52 ? 14.0 : hb < 0.72 ? 15.0 : hb < 0.88 ? 16.0 : 17.0; float sc = l < 11.5 ? 0.47 : l < 14.5 ? 0.52 : l < 15.5 ? 0.50 : l < 16.5 ? 0.46 : 0.50; float dep = l < 11.5 ? 0.012 : l < 14.5 ? 0.016 : l > 15.5 && l < 16.5 ? 0.013 : 0.009; vec2 dx = dFdx(q) * sc, dy = dFdy(q) * sc;
+    float l = ${prom ? 'abs(fract(q.y / 9.6) - 0.5) < 0.06 || q.x < -183.4 || q.x > -167.2 ? 17.0 : 14.0' : 'hb < 0.30 ? 11.0 : hb < 0.52 ? 14.0 : hb < 0.72 ? 15.0 : hb < 0.88 ? 16.0 : 17.0'}; float sc = l < 11.5 ? 0.47 : l < 14.5 ? 0.52 : l < 15.5 ? 0.50 : l < 16.5 ? 0.46 : 0.50; float dep = l < 11.5 ? 0.012 : l < 14.5 ? 0.016 : l > 15.5 && l < 16.5 ? 0.013 : 0.009; vec2 dx = dFdx(q) * sc, dy = dFdy(q) * sc;
     vec2 p = relief(q, sc, l, dep, dx, dy, clamp(1.6 - px * 190.0, 0.0, 1.0)); Scan S = scan(p * sc, l, dx, dy); { vec3 av = textureLod(tSurfC, vec3(0.5, 0.5, l), 12.0).rgb; S.c = av * mix(vec3(1.0), S.c / max(av, vec3(0.01)), l < 14.5 ? 0.52 : 0.72); } float g = dot(S.c, vec3(0.333)); vec3 col = mix(vec3(g), S.c, l < 11.5 ? 0.45 : l > 15.5 && l < 16.5 ? 0.85 : 0.8) * (l < 11.5 ? vec3(1.02, 0.98, 0.93) : l > 15.5 && l < 16.5 ? vec3(1.20, 1.16, 1.10) : l > 16.5 ? vec3(1.5) : l > 14.5 && l < 15.5 ? vec3(1.25) : vec3(0.95));
     float a = texture2D(uNoise, q * 0.09).r, b = texture2D(uNoise, q * 0.47 + 0.3).g, c = texture2D(uNoise, q * 2.3).b; float joint = smoothstep(0.42, 0.18, S.h);
     col *= 0.82 + 0.36 * smoothstep(0.30, 0.70, a * 0.6 + b * 0.4); col = mix(col, vec3(0.055, 0.048, 0.038), joint * 0.55); float moss = joint * smoothstep(0.50, 0.66, a * 0.5 + c * 0.5); col = mix(col, vec3(0.045, 0.070, 0.022), moss * 0.7);
     float oil = smoothstep(0.66, 0.70, texture2D(uNoise, q * 0.31 + 0.7).a * 0.86 + c * 0.14); col *= 1.0 - 0.5 * oil; roughnessFactor = mix(S.a, 0.35, oil * 0.7); 
     vec2 g2 = q * 2.1, gi = floor(g2); vec2 gh = h22(gi); float gum = step(0.55, gh.x) * (1.0 - smoothstep(0.022, 0.034 + px * 2.0, length(fract(g2) - 0.2 - gh * 0.6) * (0.8 + 0.5 * c))) * nr; col = mix(col, vec3(0.05, 0.048, 0.045), gum * 0.8); 
-    diffuseColor.rgb = col; matAO = smoothstep(-0.2, 0.45, S.h); gH = clamp(S.h * 0.8 + 0.1, 0.0, 1.0); normal = normalize(normalize(nonPerturbedNormal) + (viewMatrix * vec4(S.n.x, 0.0, S.n.y, 0.0)).xyz * 1.15 * clamp(1.2 - px * 12.0, 0.2, 1.0)); }`,
-};
+    ${prom ? 'col *= l > 16.5 ? vec3(0.95) : vec3(1.34, 1.24, 1.08);' : ''} diffuseColor.rgb = col; matAO = smoothstep(-0.2, 0.45, S.h); gH = clamp(S.h * 0.8 + 0.1, 0.0, 1.0); normal = normalize(normalize(nonPerturbedNormal) + (viewMatrix * vec4(S.n.x, 0.0, S.n.y, 0.0)).xyz * 1.15 * clamp(1.2 - px * 12.0, 0.2, 1.0)); }`,
+});
+export const paveHook = pave('pave3', false);
+/** The corniche: big sawn slabs with bands of dark and light setts. */
+export const promHook = pave('prom3', true);
 
 /** Road surface: scanned aggregate, resurfaced strips and cut-outs, wheel tracks, oil, and paint that wears off the stones first. */
 export const roadHook = {

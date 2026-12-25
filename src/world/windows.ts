@@ -13,7 +13,7 @@ export const shopKind = (sign: number) => 10 + (LAYER[sign] ?? 0);
 export const ROOM_LAYERS = 34;
 
 const windowHook = {
-  key: 'window5', vertexPars: 'attribute vec4 aA; attribute vec4 aB; varying vec4 vA; varying vec4 vB;', vertex: 'vA = aA; vB = aB;',
+  key: 'window6', vertexPars: 'attribute vec4 aA; attribute vec4 aB; varying vec4 vA; varying vec4 vB;', vertex: 'vA = aA; vB = aB;',
   pars: /* glsl */`varying vec4 vA; varying vec4 vB; uniform float uHour; uniform highp sampler2DArray tRoomC; uniform highp sampler2DArray tRoomD; uniform vec2 uRoomQ;
     vec3 h3(float n){ return fract(sin(vec3(n, n + 1.7, n + 3.1)) * vec3(43758.5453, 22578.145, 19642.349)); }
     vec3 neonHue(float h){ return h < 0.2 ? vec3(1.0, 0.07, 0.34) : h < 0.4 ? vec3(0.05, 0.72, 1.0) : h < 0.6 ? vec3(1.0, 0.5, 0.08) : h < 0.8 ? vec3(0.55, 0.14, 1.0) : vec3(0.08, 1.0, 0.58); }
@@ -40,7 +40,7 @@ const windowHook = {
     else { // homes: one room per window, opening placed somewhere along its wall
       R = vec4(4.6, 2.8, 4.6, 4.6); layer = 19.0 + min(floor(h.y * 9.0), 8.0); float sx = min(1.0, 4.5 / W), y0 = H > 1.95 ? 0.05 : min(0.92, 2.7 - H); o = vec3((p.x - W * 0.5) * sx + (h.x - 0.5) * (4.4 - W * sx), y0 + p.y * min(1.0, 2.7 / H), 0.0); dd.x *= sx; flip = h2.y < 0.5 ? -1.0 : 1.0; on = step(1.0 - mix(0.10, 0.72, smoothstep(17.0, 19.5, hr) * (1.0 - smoothstep(22.8, 24.0, hr) * 0.6)), h.z) * uNight; gain = 0.08 + 0.12 * h2.x; tone = mix(vec3(1.0, 0.93, 0.82), vec3(0.86, 0.95, 1.06), step(0.6, h2.z)); if (h4.z > 0.80) tone = mix(hue, vec3(1.0), 0.30) * 1.1; }
     o.x *= flip; dd.x *= flip; vec4 rm = room(o, dd, R, layer, fw, dith); vec3 im = rm.rgb; if (kind < 9.5) { float lum = dot(im, vec3(0.2126, 0.7152, 0.0722)); im = mix(im, vec3(lum), 0.35 * step(0.80, h4.z)) * tone; }
-    float win = exp(-rm.w * 0.55); vec3 L = im * (gain * on + 0.0015) + im * uSkyAmb * 0.34 * win;
+    float win = exp(-rm.w * 0.55); vec3 dayL = mix(vec3(dot(uSkyAmb, vec3(0.30, 0.55, 0.15))), uSkyAmb, 0.4) * vec3(1.05, 1.0, 0.92); vec3 L = im * (gain * on + 0.0015) + im * dayL * 0.17 * win;
     vec3 dif = vec3(0.010); if (kind < 0.5) { // curtains and blinds hang a hand's width behind the pane
       vec2 c = p + d.xy / d.z * 0.10; vec3 E = vec3(gain * on) * tone * 0.55 + uSkyAmb * 0.05; float op = h2.z < 0.14 ? 1.0 : h2.z < 0.45 ? 0.40 : 0.12;
       if (h4.y < 0.25) { float dn = H * (0.10 + 0.6 * h4.x); if (p.y > H - dn) { float s = fract(c.y / 0.05), bl = clamp(fw * 14.0, 0.0, 1.0); float sl = mix(smoothstep(0.22, 0.30, s), 0.72, bl); vec3 bc = vec3(0.70, 0.66, 0.58) * mix(0.75 + 0.35 * s, 0.9, bl); L = mix(L, bc * E * 0.30, sl); dif = bc * 0.45 * sl; } }
@@ -48,7 +48,7 @@ const windowHook = {
     else if (kind == 2.0 && h2.x > 0.5) { float id = floor(p.x / 1.5); float dn = H * (0.08 + 0.55 * fract(h2.y * 7.0 + id * 0.37)); if (p.y > H - dn) { float s = mix(step(0.25, fract(p.y * 20.0)), 0.75, clamp(fw * 24.0, 0.0, 1.0)); L = mix(L, vec3(0.62) * (gain * on * 0.35 + uSkyAmb * 0.03), 0.8 * s); dif = vec3(0.30) * s; } }
     if (kind == 4.0) { // prayer hall: amber light through a pierced screen of eight-pointed stars
       vec2 g8 = p / 0.34, c8 = abs(fract(g8) - 0.5); float st = min(max(c8.x, c8.y), (c8.x + c8.y) * 0.7071); float bars = smoothstep(0.012, 0.0, abs(st - 0.27)) + smoothstep(0.014, 0.0, abs(max(c8.x, c8.y) - 0.5) - 0.012) + smoothstep(0.010, 0.0, abs(c8.x - c8.y)) * step(0.27, st); float aa = clamp(fw * 40.0, 0.0, 1.0); bars = mix(clamp(bars, 0.0, 1.0), 0.32, aa); float glow = 0.55 + 0.45 * smoothstep(0.0, H, p.y); L = vec3(1.0, 0.70, 0.36) * 0.085 * glow * uNight * (1.0 - bars) + uSkyAmb * 0.03; dif = vec3(0.16, 0.10, 0.06) * bars; }
-    float tintv = vB.w; vec3 tc = mix(vec3(0.92, 0.96, 0.94), vec3(0.36, 0.44, 0.47), tintv); totalEmissiveRadiance += L * tc; diffuseColor.rgb = dif * tc; metalnessFactor = 0.0;
+    gF0 = kind > 9.5 ? 0.075 : kind == 2.0 ? 0.20 + 0.10 * h2.z : 0.10 + 0.05 * h2.z; float tintv = vB.w; vec3 tc = mix(vec3(0.92, 0.96, 0.94), vec3(0.36, 0.44, 0.47), tintv); totalEmissiveRadiance += L * tc; diffuseColor.rgb = dif * tc; metalnessFactor = 0.0;
     // the pane itself: dust, dried runs along the edges, drops and trails in the rain
     vec2 g = abs(Nw.x) > 0.5 ? wpos.zy : wpos.xy; float gd = texture2D(uNoise, g * 0.7).r, run = texture2D(uNoise, vec2(g.x * 3.1, g.y * 0.11)).g; float edge = exp(-min(min(p.x, W - p.x), min(p.y, H - p.y)) * 16.0); float dirt = smoothstep(0.42, 0.9, gd) * 0.6 + smoothstep(0.55, 0.85, run) * 0.5 + edge * 0.7; roughnessFactor = 0.02 + 0.05 * gd * gd + 0.10 * edge; diffuseColor.rgb += vec3(0.055, 0.050, 0.042) * dirt; vec2 bump = (texture2D(uNoise, wpos.xy * 0.11 + wpos.z * 0.07).rg - 0.5) * 0.012;
     float nearK = clamp(1.4 - fw * 160.0, 0.0, 1.0) * uRain * step(kind, 9.0); if (nearK > 0.01) { for (int k = 0; k < 2; k++) { float sc = k == 0 ? 34.0 : 15.0; vec2 q = g * sc; vec2 c = floor(q), f = fract(q) - 0.5; vec2 r = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453); f -= (r - 0.5) * 0.6; float rr = 0.12 + 0.18 * r.x; float l = length(f * vec2(1.0, 0.8)); float in_ = step(0.55, r.y) * smoothstep(rr, rr * 0.7, l); bump += in_ * f / rr * 0.55 * nearK; } }

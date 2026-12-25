@@ -10,7 +10,7 @@ import { Mesher } from './mesher';
 import { cityMaterials, glowMat } from './materials';
 import { loadFonts, roadSignAtlas, signAtlas } from './signs';
 import { blockGround, furniture, JUNCTIONS, promenade, roads, signals } from './street';
-import { city } from './places';
+import { city, RES, SHOWROOM } from './places';
 import type { Ctx } from './buildings';
 import { PROM } from './layout';
 import { mergeBaked } from '../core/geo';
@@ -43,7 +43,7 @@ export class World {
     const _q = new THREE.Quaternion(), _y = new THREE.Vector3(0, 1, 0); const C: Ctx = this.ctx = { lawns: [], sites: [], shopsAt: [], M: this.mesher, box: (a, b, c, d, e, f) => this.boxes.push([a, b, c, d, e, f]),
       inst: (n, x, y, z, ry = 0, s = 1, rx = 0) => { let l = this.insts.get(n); if (!l) this.insts.set(n, l = { m: [] }); l.m.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), rx ? _q.setFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')) : _q.setFromAxisAngle(_y, ry), new THREE.Vector3(s, s, s))); },
       lamp: (x, y, z, c, i, range, o = {}) => { const l = this.pl.grid.add({ pos: new THREE.Vector3(x, y, z), color: new THREE.Color(c as any).multiplyScalar(i), range, room: o.room ?? -2, size: o.size ?? 0.12, ...(o.street && y > 4 && range > 13 ? { dir: new THREE.Vector3(0, -1, 0), inner: 0.75, outer: 0.05 } : o.dir ? { dir: new THREE.Vector3(...(o.dir as [number, number, number])).normalize(), inner: o.inner, outer: o.outer } : {}) }); l.on = 0; (o.shop ? this.shops : this.street).push(l); } };
-    roads(C); promenade(C); furniture(C); signals(C); await progress('Raising the buildings'); city(C); const market = souq(C); await progress('Switching on the neon'); await neonMaterials(M); M.plastic2 = Object.assign(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, vertexColors: true }), { name: 'plastic2' }); const F = new Mesher(); F.chunk = 48; const N = new Mesher(); N.chunk = 32; dress(C, C.sites, this, F, N); { const more = this.life.acts; this.life = scenes(C, this.boxes, this.insts as any, this.vends, market); this.life.acts.push(...more); } for (const [mm, far] of [[F, 120], [N, 46]] as [Mesher, number][]) { const g = mm.build(M, { cast: m => !['neon', 'posters', 'graffiti', 'stickers', 'ticker', 'glowcold'].includes(m), layers: [3], proxy: far > 60 }); for (const m of [...g.children] as THREE.Mesh[]) { const s = m.geometry.boundingSphere!; Object.assign(m, { lodC: s.center.clone(), lodR: s.radius, lodFar: far }); if (far < 60) m.castShadow = false; this.group.add(m); } } this.group.add(this.mesher.build(M, { cast: m => !['road', 'pavers', 'sand', 'grass', 'promenade', 'tower', 'curb', 'dirt', 'neon', 'ads', 'posters', 'graffiti', 'ticker', 'glowcold'].includes(m), layers: [3], proxy: true }));
+    roads(C); promenade(C); furniture(C); signals(C); await progress('Raising the buildings'); city(C); const market = souq(C); await progress('Switching on the neon'); await neonMaterials(M); M.plastic2 = Object.assign(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, vertexColors: true }), { name: 'plastic2' }); const F = new Mesher(); F.chunk = 48; const N = new Mesher(); N.chunk = 32; dress(C, C.sites, this, F, N); { const more = this.life.acts; this.life = scenes(C, this.boxes, this.insts as any, this.vends, market); this.life.acts.push(...more); } for (const [mm, far] of [[F, 120], [N, 46]] as [Mesher, number][]) { const g = mm.build(M, { cast: m => !['neon', 'posters', 'graffiti', 'stickers', 'ticker', 'glowcold'].includes(m), layers: [3], proxy: far > 60 }); for (const m of [...g.children] as THREE.Mesh[]) { if ((m as any).isBatchedMesh) { this.group.add(m); continue; } const s = m.geometry.boundingSphere!; Object.assign(m, { lodC: s.center.clone(), lodR: s.radius, lodFar: far }); if (far < 60) m.castShadow = false; this.group.add(m); } } this.group.add(this.mesher.build(M, { cast: m => !['road', 'pavers', 'sand', 'grass', 'promenade', 'tower', 'curb', 'dirt', 'neon', 'ads', 'posters', 'graffiti', 'ticker', 'glowcold'].includes(m), layers: [3], proxy: true }));
     bakeCityLight([...this.street, ...this.shops], C.sites); await progress('Planting palms, placing street furniture'); await this.instances(); this.makeSea(); this.blades = new Grass(C.lawns, [[110, 47, 10.05]], [[60, 45.35, 160, 48.65], [108.35, 0, 111.65, 90]]); this.group.add(this.blades.group); { const f = fountain(110, 0.15, 47); this.group.add(f); f.updateMatrixWorld(true); } this.jetFountain(); this.neon = new NeonLife(this); await this.neon.load(this.as); this.neon.steam();
   }
   private extraMats(M: Record<string, THREE.Material>) {
@@ -97,12 +97,12 @@ export class World {
     const j = this.jet = new THREE.Mesh(g, m); j.position.set(-560, -1.5, 90); j.layers.set(1); this.group.add(j);
   }
   /** Height map + directional sky visibility for the whole playable area. */
-  bake() { const r = this.pl.r; this.scene.updateMatrixWorld(true); bakeHeight(r, this.scene, { x0: -216, z0: -240, x1: 224, z1: 240 }, 2048, 3); bakeVisibility(r, new THREE.Vector3(-216, 0, -240), new THREE.Vector3(440, 48, 480), 176, 16, 192); }
+  bake() { const r = this.pl.r; this.scene.updateMatrixWorld(true); bakeHeight(r, this.scene, { x0: -216, z0: -240, x1: 224, z1: 240 }, 2048, 3, [...this.ctx.sites, RES, SHOWROOM, { x0: 5, z0: -45, x1: 27, z1: -19 }]); bakeVisibility(r, new THREE.Vector3(-216, 0, -240), new THREE.Vector3(440, 48, 480), 176, 16, 192); }
   blades!: Grass;
   update(cam: THREE.Vector3, detail: number) {
     this.blades.update(cam, detail);
     this.jet.rotation.y = Math.atan2(cam.x - this.jet.position.x, cam.z - this.jet.position.z); for (const o of this.group.children) { const f = (o as any).lodFar; if (f) { const D = Math.max(0, (o as any).lodC.distanceTo(cam) - (o as any).lodR), k = f > 500 ? f : f * detail; o.visible = D < k && D >= ((o as any).lodNear ?? 0) * detail; } }
-    const n = G.uNight.value; Glow.lamp.value = n; G.uCityK.value = n * 0.26; G.uCityH.value = n; Glow.sign.value = 0.02 + n * 0.30; Glow.cold.value = 0.25 + n * 0.75; const h = (x: Lamp, on: number) => { x.on = on; }; for (const l of this.street) h(l, n); for (const l of this.shops) h(l, n * 0.9 + 0.0);
+    const n = G.uNight.value; Glow.lamp.value = n; G.uCityH.value = n * 3.85; Glow.sign.value = 0.02 + n * 0.30; Glow.cold.value = 0.25 + n * 0.75; const h = (x: Lamp, on: number) => { x.on = on; }; for (const l of this.street) h(l, n); for (const l of this.shops) h(l, n * 0.9 + 0.0);
   }
 }
 void blockGround;

@@ -65,5 +65,9 @@ export const G = {
   uVolAmbient: { value: V3(MAX_VOLUMES) },
   uGroundBounce: { value: new THREE.Vector3(0.3, 0.27, 0.22) },
   uFog: { value: new THREE.Vector4(0.00035, 0.03, 0, 1) },
+  /** Depth and colour of the frame so far, for reflections in transparent panes. */
+  tPaneD: { value: null as THREE.Texture | null }, tPaneC: { value: null as THREE.Texture | null }, uPaneP: { value: new THREE.Matrix4() }, uPaneOn: { value: 0 },
+  /** Texture detail: mip bias and its scale. The image is gathered over many frames, so finer mips than usual resolve cleanly. */
+  uMip: { value: new THREE.Vector2(-0.4, 0.758) },
 };
 export type Globals = typeof G;

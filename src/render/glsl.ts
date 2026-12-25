@@ -6,7 +6,7 @@ export const GLSL_COMMON = /* glsl */`
 #ifndef PI
 #define PI 3.141592653589793
 #endif
-uniform float uTime; uniform float uFrame; uniform vec4 uRes; uniform vec3 uCamPos;
+uniform float uTime; uniform float uFrame; uniform vec4 uRes; uniform vec3 uCamPos; uniform vec2 uMip;
 uniform vec3 uSunDir; uniform vec3 uSunColor;
 uniform highp sampler2D uShadowNear; uniform highp sampler2D uShadowFar;
 uniform mat4 uShadowMat[${CASCADES}]; uniform vec4 uShadowInfo[${CASCADES}]; uniform vec2 uShadowTaps;
@@ -164,7 +164,7 @@ vec3 indirectIrradiance(vec3 p, vec3 n, int vol){
   if (vol >= 0) return volIrradiance(vol, p, n);
   float v = skyVisN(skyVis(p + n * 1.2), n);
   vec3 sky = envSky(n, 1.0) * PI;
-  return sky * v + uGroundBounce * (1.0 - v) * (0.55 + 0.45 * clamp(-n.y + 0.5, 0.0, 1.0)) + cityLight(p + n * 1.6, n);
+  return sky * v + uGroundBounce * (1.0 - v) * (0.55 + 0.45 * clamp(-n.y + 0.5, 0.0, 1.0)) * (1.0 - 0.9 * cityIn(p)) + cityLight(p + n * 1.6, n);
 }
 vec3 indirectRadiance(vec3 p, vec3 r, float rough, int vol){
   if (vol >= 0) {
@@ -179,7 +179,7 @@ vec3 indirectRadiance(vec3 p, vec3 r, float rough, int vol){
   }
   float v = skyVisN(skyVis(p + r * 2.0), r);
   vec3 s = envSky(r, rough);
-  s = mix(uGroundBounce / PI, s, smoothstep(0.05, 0.75, v));
+  s = mix(mix(uGroundBounce, cityLight(p + r * 2.0, r), cityIn(p)) / PI, s, smoothstep(0.05, 0.75, v));
 #ifndef RT_PASS
   if (uStreet > 0.0) { // the street around the viewer, with the parallax of a canyon some 30 m wide
     vec3 h = vec3(17.0, 60.0, 17.0), c = vec3(uRoomPos.x, 59.9, uRoomPos.z), q = clamp(p, c - h * 0.98, c + h * 0.98), a = (c - h - q) / r, b = (c + h - q) / r, m = max(a, b); float t = min(m.x, min(m.y, m.z));

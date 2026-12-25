@@ -31,8 +31,19 @@ ${GLSL_PROBE}
 #ifdef FWD
 ${GLSL_INDIRECT}
 ${GLSL_FOG}
+#ifdef GLASS
+uniform sampler2D tPaneD, tPaneC; uniform mat4 uPaneP; uniform float uPaneOn;
+/** Reflection of what is on screen in a pane of glass: marches the depth buffer, returns colour and confidence. */
+vec4 paneTrace(vec3 p, vec3 r){
+  if (uPaneOn < 0.5) return vec4(0.0); vec3 P = (viewMatrix * vec4(p, 1.0)).xyz, D = mat3(viewMatrix) * r; float st = 0.25 * (0.6 + 0.8 * ign(gl_FragCoord.xy)), pt = 0.0; const int N = 22;
+  for (int i = 0; i < N; i++) { vec3 q = P + D * st; if (q.z > -0.1) return vec4(0.0); vec4 c = uPaneP * vec4(q, 1.0); vec2 uv = c.xy / c.w * 0.5 + 0.5; if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);
+    float z = -q.z, s = textureLod(tPaneD, uv, 0.0).x, dz = z - s; float th = 0.25 + (st - pt) * 1.5 * max(abs(D.z), 0.25);
+    if (dz > 0.0 && dz < th) { float a = pt, b = st; for (int k = 0; k < 5; k++) { float m = 0.5 * (a + b); vec3 g = P + D * m; vec4 e = uPaneP * vec4(g, 1.0); if (-g.z > textureLod(tPaneD, e.xy / e.w * 0.5 + 0.5, 0.0).x) b = m; else a = m; } vec4 e = uPaneP * vec4(P + D * b, 1.0); uv = e.xy / e.w * 0.5 + 0.5; vec2 f = smoothstep(vec2(0.0), vec2(0.08), uv) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - uv); return vec4(min(textureLod(tPaneC, uv, 0.0).rgb, vec3(30.0)), f.x * f.y); }
+    pt = st; st = st * 1.24 + 0.12; }
+  return vec4(0.0); }
 #endif
-vec3 wpos, wnrm; float gH = -1.0, gPool = 0.0; /* relief of the ground 0..1 and how much water gathers there */ float gLeaf = 1.0; /* 0 where foliage is wood */ float matAO = 1.0; vec4 sunOut = vec4(0.0);
+#endif
+vec3 wpos, wnrm; float gH = -1.0, gPool = 0.0; /* relief of the ground 0..1 and how much water gathers there */ float gLeaf = 1.0; /* 0 where foliage is wood */ float gF0 = 0.0; /* mirror strength of coated glass, 0 = ordinary surface */ float matAO = 1.0; vec4 sunOut = vec4(0.0);
 #endif
 `;
   C.clipping_planes_fragment += /* glsl */`
@@ -40,11 +51,16 @@ vec3 wpos, wnrm; float gH = -1.0, gPool = 0.0; /* relief of the ground 0..1 and 
   wpos = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
 #endif
 `;
+  { const D = '#ifndef MB\n#ifdef STANDARD\n#define MB , uMip.x\n#else\n#define MB\n#endif\n#endif\n'; C.map_fragment = D + C.map_fragment.replace('texture2D( map, vMapUv )', 'texture2D( map, vMapUv MB )'); C.normal_fragment_maps = D + C.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'texture2D( normalMap, vNormalMapUv MB )'); }
   // ARM texture: one fetch for occlusion, roughness and metalness
   C.roughnessmap_fragment = /* glsl */`
 float roughnessFactor = roughness;
 #ifdef USE_ROUGHNESSMAP
+  #ifdef STANDARD
+  vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv, uMip.x );
+  #else
   vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv );
+  #endif
   roughnessFactor *= texelRoughness.g;
   #ifdef USE_ARM
     matAO = texelRoughness.r;
@@ -100,7 +116,7 @@ float metalnessFactor = metalness;
         float n1 = texture2D(uNoise, wpos.xz * 0.031).r, n2 = texture2D(uNoise, wpos.xz * 0.19 + 0.21).g;
         float h = n1 * 0.78 + n2 * 0.22;
         float edge = 1.0 - uPuddle * 0.62; float pd = smoothstep(edge, edge + 0.055, h);
-        if (gH >= 0.0) { float level = clamp((h + gPool - edge + 0.10) / 0.26, 0.0, 1.0); pd = smoothstep(-0.10, 0.07, level * 1.32 - gH - 0.12); } // water rises through the joints and stones
+        if (gH >= 0.0) { float level = clamp((h + gPool - edge + 0.15) / 0.26, 0.0, 1.0); pd = smoothstep(-0.10, 0.07, level * 1.32 - gH - 0.12); } // water rises through the joints and stones
         pd *= expo;
         vec3 fl = vec3(0.0, 1.0, 0.0);
         if (uRain > 0.01) { float fade = exp(-length(vViewPosition) * 0.045); fl.xz += ripples(wpos.xz) * uRain * 0.075 * fade * mix(0.12, 1.0, pd); }
@@ -114,7 +130,7 @@ float metalnessFactor = metalness;
     }
   }
   #endif
-` + C.lights_physical_fragment;
+` + C.lights_physical_fragment + '\n#ifdef STANDARD\n if (gF0 > 0.0) { material.specularColor = vec3(gF0); material.specularColorBlended = vec3(gF0); }\n#endif\n';
 
   // --- direct light ----------------------------------------------------------------------------
   C.lights_fragment_begin = /* glsl */`
@@ -130,7 +146,11 @@ vec3 geometryClearcoatNormal = vec3( 0.0 );
   material.dfg = textureLod( dfgLUT, vec2( material.roughness, dotNVms ), 0.0 ).rg;
   float EssMs = material.dfg.x + material.dfg.y;
   material.multiScatteringCompensation = 1.0 + material.specularColorBlended * ( 1.0 / EssMs - 1.0 );
+#ifdef GLASS
+  int rVol = volumeAt(wpos + wnrm * 0.6); // a pane belongs to the side it is seen from
+#else
   int rVol = volumeAt(wpos + wnrm * 0.02);
+#endif
   IncidentLight directLight; directLight.visible = true;
   {
     vec3 gnw = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz);
@@ -180,7 +200,11 @@ vec3 geometryClearcoatNormal = vec3( 0.0 );
     vec3 E = indirectIrradiance(wpos, wnrm, rVol);
     vec2 ab = envBRDF(material.roughness, max(dot(wnrm, V), 0.001));
     reflectedLight.indirectDiffuse += E * RECIPROCAL_PI * material.diffuseContribution * matAO;
-    reflectedLight.indirectSpecular += indirectRadiance(wpos, R, material.roughness, rVol) * (material.specularColorBlended * ab.x + ab.y);
+    vec3 Lr = indirectRadiance(wpos, R, material.roughness, rVol);
+#ifdef GLASS
+    { vec4 sr = paneTrace(wpos, R); Lr = mix(Lr, sr.rgb, sr.a); }
+#endif
+    reflectedLight.indirectSpecular += Lr * (material.specularColorBlended * ab.x + ab.y);
   }
   #endif
 #endif
@@ -200,8 +224,11 @@ gl_FragColor = vec4( outgoingLight, diffuseColor.a );
 gSun = vec4(0.0);
 #ifdef STANDARD
   #ifdef FWD
-    { vec3 rd = wpos - cameraPosition; float t = length(rd); rd /= t; float T = fogT(cameraPosition, rd, t);
-      gl_FragColor.rgb = gl_FragColor.rgb * T + fogInscatter(rd) * (1.0 - T) * (volumeAt(cameraPosition) >= 0 ? 0.0 : 1.0); }
+    { vec3 rd = wpos - cameraPosition; float t = length(rd); rd /= t; float T = fogT(cameraPosition, rd, t); float cover = 1.0;
+  #ifdef GLASS // a pane reflects at full strength however clear it is; only its tint is weighted by the opacity. Two faces reflect, so the pane counts double.
+      float Fg = 0.04 + 0.96 * pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 5.0); Fg = 2.0 * Fg / (1.0 + Fg); gl_FragColor.rgb = (totalDiffuse + totalEmissiveRadiance) * diffuseColor.a + totalSpecular * mix(1.9, 1.0, Fg); cover = 1.0 - (1.0 - diffuseColor.a) * (1.0 - Fg); gl_FragColor.a = cover;
+  #endif
+      gl_FragColor.rgb = gl_FragColor.rgb * T + fogInscatter(rd) * (1.0 - T) * cover * (volumeAt(cameraPosition) >= 0 ? 0.0 : 1.0); }
     gNormal = gAlbedo = gSpec = vec4(0.0);
   #else
     float coatOut = 0.0;
@@ -220,7 +247,7 @@ gSun = vec4(0.0);
   gNormal = gAlbedo = gSpec = vec4(0.0);
 #endif
 `;
-  C.fog_fragment = '';
+  C.fog_fragment = ''; C.premultiplied_alpha_fragment = '#if defined( PREMULTIPLIED_ALPHA ) && ! defined( GLASS )\n gl_FragColor.rgb *= gl_FragColor.a;\n#endif';
 
   // --- uniforms ----------------------------------------------------------------------------------
   const base = function (this: any, shader: any) {
