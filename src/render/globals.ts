@@ -1,0 +1,59 @@
+import * as THREE from 'three';
+
+/** Uniform objects shared by reference with every material in the game. One write per frame updates them all. */
+const M4 = (n: number) => Array.from({ length: n }, () => new THREE.Matrix4());
+const V3 = (n: number) => Array.from({ length: n }, () => new THREE.Vector3());
+
+export const MAX_VOLUMES = 8;
+export const CASCADES = 4;
+
+export const G = {
+  uTime: { value: 0 },
+  uFrame: { value: 0 },
+  uRes: { value: new THREE.Vector4(1, 1, 1, 1) },
+  uCamPos: { value: new THREE.Vector3() },
+  uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() },
+  uSunColor: { value: new THREE.Color(90, 85, 78) },
+  uShadowNear: { value: null as THREE.Texture | null },
+  uShadowFar: { value: null as THREE.Texture | null },
+  uShadowMat: { value: M4(CASCADES) },
+  /** x: texel world size, y: depth range (m), z: fade start distance, w: enabled */
+  uShadowInfo: { value: Array.from({ length: CASCADES }, () => new THREE.Vector4(0.01, 200, 0, 1)) },
+  uShadowTaps: { value: new THREE.Vector2(6, 10) },
+  uCapture: { value: 0 },
+  uSkyAmb: { value: new THREE.Vector3(8, 9, 11) },
+  uSplitSun: { value: 0 },
+  uLightTex: { value: null as THREE.Texture | null },
+  uGridTex: { value: null as THREE.Texture | null },
+  uGridInfo: { value: new THREE.Vector4(0, 0, 4, 128) },
+  uVolMin: { value: V3(MAX_VOLUMES) },
+  uVolMax: { value: V3(MAX_VOLUMES) },
+  uVolCount: { value: 0 },
+  uNoise: { value: null as THREE.Texture | null },
+  uHeightTex: { value: null as THREE.Texture | null },
+  /** world rect of the height map: x0, z0, 1/sizeX, 1/sizeZ */
+  uHeightRect: { value: new THREE.Vector4(-300, -300, 1 / 600, 1 / 600) },
+  uWet: { value: 0 },
+  uPuddle: { value: 0 },
+  uRain: { value: 0 },
+  uWind: { value: new THREE.Vector4(1, 0, 0.4, 0) },
+  uNight: { value: 0 },
+  uEnvSky: { value: null as THREE.Texture | null },
+  uEnvRoom: { value: null as THREE.Texture | null },
+  uEnvLod: { value: new THREE.Vector2(4, 3) },
+  uRoomPos: { value: new THREE.Vector3() },
+  uRoomVol: { value: -1 },
+  uEnvScale: { value: 1 },
+  uVisTex: { value: null as THREE.Texture | null },
+  uVisMin: { value: new THREE.Vector3(-300, 0, -300) },
+  uVisSize: { value: new THREE.Vector3(600, 48, 600) },
+  uProbeTex: { value: null as THREE.Texture | null },
+  uProbeMin: { value: new THREE.Vector3() },
+  uProbeMax: { value: new THREE.Vector3() },
+  uProbeRes: { value: new THREE.Vector3(2, 2, 2) },
+  uProbeVol: { value: -1 },
+  uVolAmbient: { value: V3(MAX_VOLUMES) },
+  uGroundBounce: { value: new THREE.Vector3(0.3, 0.27, 0.22) },
+  uFog: { value: new THREE.Vector4(0.00035, 0.03, 0, 1) },
+};
+export type Globals = typeof G;

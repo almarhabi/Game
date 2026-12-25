@@ -1,0 +1,29 @@
+import * as THREE from 'three';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+/** Streams textures and models. Textures return immediately and fill in when decoded. */
+export class Assets {
+  ktx: KTX2Loader; gltf: GLTFLoader; anis = 8; private tc = new Map<string, Promise<THREE.Texture>>(); private mc = new Map<string, Promise<GLTF>>(); total = 0; done = 0; onProgress = () => {}; mats: THREE.Material[] = [];
+  constructor(r: THREE.WebGLRenderer) {
+    const base = new URL('./', document.baseURI).href;
+    this.ktx = new KTX2Loader().setTranscoderPath(base + 'basis/').detectSupport(r); this.gltf = new GLTFLoader().setKTX2Loader(this.ktx).setMeshoptDecoder(MeshoptDecoder);
+  }
+  private track<T>(p: Promise<T>) { this.total++; this.onProgress(); return p.finally(() => { this.done++; this.onProgress(); }); }
+  tex(file: string, srgb: boolean): Promise<THREE.Texture> {
+    const k = file + srgb; let p = this.tc.get(k); if (p) return p;
+    p = this.track(this.ktx.loadAsync(`assets/tex/${file}.ktx2`).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = this.anis; t.needsUpdate = true; return t as THREE.Texture; })); this.tc.set(k, p); return p;
+  }
+  /** Tiled PBR material from a scanned set; uv are in metres, size = metres per tile. */
+  pbr(name: string, size = 2, o: THREE.MeshStandardMaterialParameters & { defs?: Record<string, any>; nrm?: number; plain?: boolean } = {}): THREE.MeshStandardMaterial {
+    const { defs, nrm = 1, plain, ...rest } = o; const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, ...rest }); m.name = name; m.defines = { ...m.defines, USE_ARM: '', ...(defs ?? {}) };
+    const rep = (t: THREE.Texture) => { const c = t.clone(); c.repeat.set(1 / size, 1 / size); c.needsUpdate = true; return c; };
+    // 1x1 stand-ins keep the shader permutation stable while the real maps stream in
+    const px = (r: number, g: number, b: number, s = false) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); if (s) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+    if (!plain) m.map = px(150, 142, 130, true); m.normalMap = px(128, 128, 255); m.roughnessMap = px(255, 190, 0); m.normalScale.set(nrm, nrm);
+    if (!plain) this.tex(name + '_c', true).then(t => { m.map = rep(t); }); this.tex(name + '_n', false).then(t => { m.normalMap = rep(t); }); this.tex(name + '_m', false).then(t => { m.roughnessMap = rep(t); });
+    this.mats.push(m); return m;
+  }
+  model(name: string): Promise<GLTF> { let p = this.mc.get(name); if (!p) { p = this.track(this.gltf.loadAsync(`assets/models/${name}.glb`)); this.mc.set(name, p); } return p; }
+}

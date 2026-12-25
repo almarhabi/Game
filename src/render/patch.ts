@@ -1,0 +1,243 @@
+import * as THREE from 'three';
+import { G } from './globals';
+import { GLSL_COMMON, GLSL_FOG, GLSL_INDIRECT, GLSL_PROBE, GLSL_WET } from './glsl';
+
+/**
+ * Rewires three.js' built-in PBR materials onto our own light transport:
+ *  - sun with 4 cascades + contact-hardening filtering
+ *  - a world-space light grid instead of per-light uniforms
+ *  - G-buffer outputs so indirect light, reflections and ray tracing happen in a deferred pass
+ * Every GLTF material gets this automatically.
+ */
+export function installPatches() {
+  const C = THREE.ShaderChunk as Record<string, string>;
+
+  // --- outputs -------------------------------------------------------------------------------
+  C.clipping_planes_pars_fragment += /* glsl */`
+layout(location = 1) out highp vec4 gNormal;   // oct normal xy, roughness, flags
+layout(location = 2) out highp vec4 gAlbedo;   // sqrt diffuse albedo, material ao
+layout(location = 3) out highp vec4 gSpec;     // sqrt F0, clearcoat
+layout(location = 4) out highp vec4 gSun;      // unshadowed sun light (ray traced mode), shadow map term
+uniform float uObjFlag;
+vec2 octEnc(vec3 n){ n /= (abs(n.x) + abs(n.y) + abs(n.z)); vec2 e = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0); return e; }
+#ifdef STANDARD
+${GLSL_COMMON}
+${GLSL_WET}
+uniform float uSplitSun, uNight, uCapture; uniform vec3 uSkyAmb;
+${GLSL_PROBE}
+#ifdef FWD
+${GLSL_INDIRECT}
+${GLSL_FOG}
+#endif
+vec3 wpos, wnrm; float matAO = 1.0; vec4 sunOut = vec4(0.0);
+#endif
+`;
+  C.clipping_planes_fragment += /* glsl */`
+#ifdef STANDARD
+  wpos = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
+#endif
+`;
+  // ARM texture: one fetch for occlusion, roughness and metalness
+  C.roughnessmap_fragment = /* glsl */`
+float roughnessFactor = roughness;
+#ifdef USE_ROUGHNESSMAP
+  vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv );
+  roughnessFactor *= texelRoughness.g;
+  #ifdef USE_ARM
+    matAO = texelRoughness.r;
+  #endif
+#endif
+`;
+  C.metalnessmap_fragment = /* glsl */`
+float metalnessFactor = metalness;
+#if defined(USE_ARM) && defined(USE_ROUGHNESSMAP)
+  metalnessFactor *= texelRoughness.b;
+#elif defined(USE_METALNESSMAP)
+  metalnessFactor *= texture2D( metalnessMap, vMetalnessMapUv ).b;
+#endif
+`;
+  C.aomap_fragment = '';
+  // VAO: the vertex colour is baked ambient occlusion, not a tint
+  C.color_fragment = '#ifdef VAO\n matAO *= vColor.r;\n#else\n' + C.color_fragment + '\n#endif';
+
+  // --- wetness, macro variation; runs right before the BRDF inputs are built ----------------------
+  C.lights_physical_fragment = /* glsl */`
+  wnrm = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+  #ifdef USE_AOMAP
+    matAO = mix(1.0, texture2D( aoMap, vAoMapUv ).r, aoMapIntensity);
+  #endif
+  #ifdef MACRO
+  {
+    vec3 an = abs(wnrm); vec2 mp = an.y > 0.6 ? wpos.xz : (an.x > an.z ? wpos.zy : wpos.xy);
+    float m1 = texture2D(uNoise, mp * 0.021).r, m2 = texture2D(uNoise, mp * 0.113 + 0.37).g;
+    float mv = (m1 - 0.5) * 0.9 + (m2 - 0.5) * 0.6;
+    diffuseColor.rgb *= 1.0 + mv * MACRO;
+    roughnessFactor = clamp(roughnessFactor - mv * 0.12, 0.03, 1.0);
+  }
+  #endif
+  #ifndef NO_WET
+  if (uWet > 0.001) {
+    float expo = rainExposure(wpos + wnrm * 0.12);
+    if (expo > 0.0) {
+      vec3 gn = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz);
+      float up = clamp(gn.y, 0.0, 1.0);
+      float w = uWet * expo * mix(0.55 + 0.45 * texture2D(uNoise, vec2(wpos.x + wpos.z, wpos.y * 0.15) * 0.31).b, 1.0, up);
+      float por = clamp((roughnessFactor - 0.25) * 1.6, 0.0, 1.0) * (1.0 - metalnessFactor);
+      diffuseColor.rgb *= mix(1.0, 0.42, w * por);
+      roughnessFactor = mix(roughnessFactor, max(0.09, roughnessFactor * 0.38), w * mix(0.55, 1.0, up));
+      #ifdef PUDDLE
+      if (up > 0.9) {
+        float n1 = texture2D(uNoise, wpos.xz * 0.031).r, n2 = texture2D(uNoise, wpos.xz * 0.19 + 0.21).g;
+        float h = n1 * 0.78 + n2 * 0.22;
+        #ifdef USE_COLOR
+          h -= (1.0 - vColor.b) * 0.0;
+        #endif
+        float pd = smoothstep(1.0 - uPuddle * 0.62, 1.0 - uPuddle * 0.62 + 0.055, h) * expo;
+        vec3 fl = vec3(0.0, 1.0, 0.0);
+        if (uRain > 0.01) { float fade = exp(-length(vViewPosition) * 0.045); fl.xz += ripples(wpos.xz) * uRain * 0.22 * fade * mix(0.25, 1.0, pd); }
+        fl = normalize(fl);
+        wnrm = normalize(mix(wnrm, fl, max(pd * 0.97, w * 0.35)));
+        normal = normalize((viewMatrix * vec4(wnrm, 0.0)).xyz);
+        roughnessFactor = mix(roughnessFactor, 0.035, pd);
+        diffuseColor.rgb *= mix(1.0, 0.62, pd);
+      }
+      #endif
+    }
+  }
+  #endif
+` + C.lights_physical_fragment;
+
+  // --- direct light ----------------------------------------------------------------------------
+  C.lights_fragment_begin = /* glsl */`
+vec3 geometryPosition = - vViewPosition;
+vec3 geometryNormal = normal;
+vec3 geometryViewDir = normalize( vViewPosition );
+vec3 geometryClearcoatNormal = vec3( 0.0 );
+#ifdef USE_CLEARCOAT
+  geometryClearcoatNormal = clearcoatNormal;
+#endif
+#ifdef STANDARD
+  float dotNVms = saturate( dot( geometryNormal, geometryViewDir ) );
+  material.dfg = textureLod( dfgLUT, vec2( material.roughness, dotNVms ), 0.0 ).rg;
+  float EssMs = material.dfg.x + material.dfg.y;
+  material.multiScatteringCompensation = 1.0 + material.specularColorBlended * ( 1.0 / EssMs - 1.0 );
+  int rVol = volumeAt(wpos + wnrm * 0.02);
+  IncidentLight directLight; directLight.visible = true;
+  {
+    vec3 gnw = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz);
+    float ndl = dot(wnrm, uSunDir);
+    float vis = 1.0;
+    #ifdef FOLIAGE
+      float lit = 1.0;
+    #else
+      float lit = step(0.0, ndl);
+    #endif
+    if (lit > 0.0 && max(uSunColor.r, uSunColor.b) > 1e-5) {
+      #ifndef NO_SHADOW
+        vis = sunShadow(wpos, dot(gnw, uSunDir) > 0.0 ? gnw : -gnw, gl_FragCoord.xy);
+      #endif
+      directLight.direction = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
+      directLight.color = uSunColor;
+      ReflectedLight sl = ReflectedLight( vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ) );
+      RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, sl );
+      #ifdef FOLIAGE
+        // thin-leaf transmission
+        float tr = clamp(-ndl, 0.0, 1.0) * 0.65 + 0.12;
+        sl.directDiffuse += uSunColor * material.diffuseContribution * vec3(1.05, 1.15, 0.45) * tr * RECIPROCAL_PI;
+      #endif
+      vec3 sc = sl.directDiffuse + sl.directSpecular;
+      #ifdef USE_CLEARCOAT
+        sc += clearcoatSpecularDirect * material.clearcoat; clearcoatSpecularDirect = vec3(0.0);
+      #endif
+      if (uSplitSun > 0.5) sunOut = vec4(sc, vis); else reflectedLight.directDiffuse += sc * vis;
+    }
+  }
+  {
+    ivec2 cell; int id;
+    if (gridCell(wpos, cell)) for (int k = 0; k < 8; k++) {
+      if (!gridLight(cell, k, id)) break;
+      vec3 Lw; vec3 col = evalLight(id, wpos, rVol, Lw);
+      if (max(col.r, max(col.g, col.b)) < 1e-6) continue;
+      directLight.direction = normalize((viewMatrix * vec4(Lw, 0.0)).xyz); directLight.color = col;
+      RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+    }
+  }
+  #ifdef FWD
+  {
+    vec3 V = normalize(cameraPosition - wpos); vec3 R = reflect(-V, wnrm);
+    vec3 E = indirectIrradiance(wpos, wnrm, rVol);
+    vec2 ab = envBRDF(material.roughness, max(dot(wnrm, V), 0.001));
+    reflectedLight.indirectDiffuse += E * RECIPROCAL_PI * material.diffuseContribution * matAO;
+    reflectedLight.indirectSpecular += indirectRadiance(wpos, R, material.roughness, rVol) * (material.specularColorBlended * ab.x + ab.y);
+  }
+  #endif
+#endif
+`;
+  C.lights_fragment_maps = '';
+  C.lights_fragment_end = '';
+  // our shadows do not need any of three's varyings or samplers
+  C.shadowmap_pars_fragment = ''; C.shadowmap_pars_vertex = ''; C.shadowmap_vertex = '';
+  C.envmap_physical_pars_fragment = '';
+
+  // --- final outputs -----------------------------------------------------------------------------
+  C.opaque_fragment = /* glsl */`
+#ifdef OPAQUE
+diffuseColor.a = 1.0;
+#endif
+gl_FragColor = vec4( outgoingLight, diffuseColor.a );
+gSun = vec4(0.0);
+#ifdef STANDARD
+  #ifdef FWD
+    { vec3 rd = wpos - cameraPosition; float t = length(rd); rd /= t; float T = fogT(cameraPosition, rd, t);
+      gl_FragColor.rgb = gl_FragColor.rgb * T + fogInscatter(rd) * (1.0 - T) * (volumeAt(cameraPosition) >= 0 ? 0.0 : 1.0); }
+    gNormal = gAlbedo = gSpec = vec4(0.0);
+  #else
+    float coatOut = 0.0;
+    #ifdef USE_CLEARCOAT
+      coatOut = material.clearcoat;
+    #endif
+    gNormal = vec4(octEnc(wnrm), material.roughness, uObjFlag);
+    gAlbedo = vec4(sqrt(clamp(material.diffuseContribution, 0.0, 1.0)), matAO);
+    gSpec = vec4(sqrt(clamp(material.specularColorBlended, 0.0, 1.0)), coatOut);
+    gSun = sunOut;
+    if (uCapture > 0.5) { // environment/probe captures have no deferred pass: add a cheap bounce here
+      vec3 E = rVol >= 0 ? (rVol == uProbeVol ? probeIrradiance(wpos, wnrm) : uVolAmbient[rVol]) : mix(uGroundBounce, uSkyAmb, 0.5 + 0.5 * wnrm.y) * 0.75;
+      gl_FragColor.rgb += E * RECIPROCAL_PI * (material.diffuseContribution + material.specularColorBlended * 0.6) * matAO; }
+  #endif
+#else
+  gNormal = gAlbedo = gSpec = vec4(0.0);
+#endif
+`;
+  C.fog_fragment = '';
+
+  // --- uniforms ----------------------------------------------------------------------------------
+  const base = function (this: any, shader: any) {
+    Object.assign(shader.uniforms, G);
+    shader.uniforms.uObjFlag = this.userData.flagU ?? FLAG_WORLD;
+    const cu = this.userData.customUniforms; if (cu) Object.assign(shader.uniforms, cu);
+    const h = this.userData.hooks;
+    if (h) {
+      if (h.vertexPars) shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + h.vertexPars);
+      if (h.vertex) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + h.vertex);
+      if (h.vertexEnd) shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n' + h.vertexEnd);
+      if (h.pars) shader.fragmentShader = shader.fragmentShader.replace('void main() {', h.pars + '\nvoid main() {');
+      if (h.surface) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', h.surface + '\n#include <lights_physical_fragment>');
+    }
+  };
+  THREE.Material.prototype.onBeforeCompile = base as any;
+  THREE.Material.prototype.customProgramCacheKey = function (this: any) { return this.userData.hooks ? this.userData.hooks.key : ''; };
+}
+
+export const FLAG_WORLD = { value: 0 };
+/** Surfaces that move rigidly with the player's vehicle; TAA reprojects these with the vehicle motion. */
+export const FLAG_VEHICLE = { value: 1 };
+/** Characters etc: excluded from ray traced self-shadowing (they are not in the BVH). */
+export const FLAG_DYNAMIC = { value: 2 };
+
+export interface SurfaceHooks { key: string; vertexPars?: string; vertex?: string; vertexEnd?: string; pars?: string; surface?: string }
+
+/** Marks a material as transparent-forward: it shades its own indirect light. */
+export function forward<T extends THREE.Material>(m: T): T { m.defines = { ...(m.defines ?? {}), FWD: '' }; m.transparent = true; return m; }
+export function hook<T extends THREE.Material>(m: T, h: SurfaceHooks, u?: Record<string, THREE.IUniform>): T {
+  m.userData.hooks = h; if (u) m.userData.customUniforms = u; return m;
+}
