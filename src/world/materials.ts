@@ -22,7 +22,7 @@ const roadHook = {
     float seg(float x, float a, float b){ float f = fwidth(x) * 0.8 + 0.002; return smoothstep(a - f, a + f, x) * (1.0 - smoothstep(b - f, b + f, x)); }`,
   // vA = (lateral from centre, distance along, length, kind), vB = (half width, lanes per side, median half width, crosswalk flags)
   surface: /* glsl */`{
-    float s = vA.x, t = vA.y, L = vA.z; float kind = vA.w; float hw = vB.x, lanes = vB.y, med = vB.z; float as = abs(s); float lw = (hw - med - 0.35) / max(lanes, 1.0);
+    float flg = floor(vB.w + 0.5); float s = vA.x, t = vA.y, L = vA.z; float kind = vA.w; float hw = vB.x, lanes = vB.y, med = vB.z; float as = abs(s); float lw = (hw - med - 0.35) / max(lanes, 1.0);
     float n1 = texture2D(uNoise, wpos.xz * 0.43).r, n2 = texture2D(uNoise, wpos.xz * 1.9).g, n3 = texture2D(uNoise, wpos.xz * 0.017).b; vec3 paint = vec3(0.0); float pa = 0.0; float dark = 0.0;
     if (kind > 0.5) {
       float x = as - med; float li = floor(x / lw); float f = fract(x / lw); 
@@ -33,13 +33,13 @@ const roadHook = {
       paint = vec3(0.80); if (med < 0.05) { float c = max(ln(s, 0.11, 0.11), ln(s, -0.11, 0.11)) * inner; if (c > pa) { pa = c; paint = vec3(0.80, 0.56, 0.10); } }
       float edge = ln(as, hw - 0.32, 0.12) * inner; pa = max(pa, edge);
       // stop line on the approach side, zebra crossing beyond it (traffic keeps right)
-      float dEnd = s > 0.0 ? L - t : t; bool near = s > 0.0 ? vB.w >= 2.0 : mod(vB.w, 2.0) >= 1.0; float e0 = t < L * 0.5 ? t : L - t; bool cw = t < L * 0.5 ? mod(vB.w, 2.0) >= 1.0 : vB.w >= 2.0;
+      float dEnd = s > 0.0 ? L - t : t; bool near = s > 0.0 ? flg >= 2.0 : mod(flg, 2.0) >= 1.0; float e0 = t < L * 0.5 ? t : L - t; bool cw = t < L * 0.5 ? mod(flg, 2.0) >= 1.0 : flg >= 2.0;
       if (near) pa = max(pa, seg(dEnd, 5.6, 6.0) * seg(x, 0.12, hw - med - 0.3));
       if (cw) pa = max(pa, seg(e0, 1.2, 4.6) * step(fract(s / 1.1), 0.5) * seg(as, med + 0.1, hw - 0.4));
       if (near && lanes > 1.5) { float a = dEnd - 10.0; float cx = (f - 0.5) * lw; float shaft = seg(a, 0.0, 2.2) * ln(cx, 0.0, 0.14); float hd = seg(a, -1.1, 0.0) * step(abs(cx), (a + 1.1) * 0.36); pa = max(pa, max(shaft, hd) * step(li, lanes - 0.5) * step(0.0, x)); }
     } else if (kind < -0.5) { float bay = fract(t / 2.7); pa = seg(s, 0.1, 5.0) * ln(bay * 2.7, 1.35, 0.11); paint = vec3(0.78); }
     float patch_ = smoothstep(0.66, 0.68, texture2D(uNoise, floor(wpos.xz / vec2(3.1, 5.7)) * 0.137 + 0.5).a) * smoothstep(0.62, 0.7, n3); diffuseColor.rgb *= 1.0 - patch_ * 0.28;
-    vec2 rp = mat2(0.78, 0.62, -0.62, 0.78) * wpos.xz; float wh = texture2D(uNoise, rp * 3.7).r * 0.5 + texture2D(uNoise, rp.yx * 1.13 + 0.3).b * 0.5; float wear = smoothstep(0.26, 0.56, wh * 0.6 + n3 * 0.25 + 0.17 - dark * 0.14); pa *= mix(0.45, 0.94, wear); diffuseColor.rgb = mix(diffuseColor.rgb, paint * (0.72 + 0.28 * n2), pa); roughnessFactor = mix(roughnessFactor, 0.5, pa * 0.8);
+    vec2 rp = mat2(0.78, 0.62, -0.62, 0.78) * wpos.xz; float gr = dot(texture2D(map, rp * 0.9).rgb, vec3(0.333)); float wh = texture2D(uNoise, rp * 0.13).r * 0.55 + n1 * 0.45; float wear = smoothstep(0.20, 0.62, wh * 0.75 + (gr - 0.12) * 1.1 + 0.10 - dark * 0.16); pa *= mix(0.45, 0.94, wear); diffuseColor.rgb = mix(diffuseColor.rgb, paint * (0.72 + 0.28 * n2), pa); roughnessFactor = mix(roughnessFactor, 0.5, pa * 0.8);
     float dust = smoothstep(0.9, 0.0, hw - as) * (0.4 + 0.6 * n1) * step(0.1, abs(kind)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.29, 0.22), dust * 0.4);
   }`,
 };

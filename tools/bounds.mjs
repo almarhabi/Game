@@ -1,0 +1,3 @@
+import { NodeIO, getBounds } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { MeshoptDecoder } from 'meshoptimizer'; import fs from 'fs'; await MeshoptDecoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+for (const f of fs.readFileSync(process.argv[2], 'utf8').trim().split('\n')) { const d = await io.read(`public/assets/models/${f}.glb`); const b = getBounds(d.getRoot().listScenes()[0]); console.log(f, 'min', b.min.map(v => +v.toFixed(2)).join(), 'max', b.max.map(v => +v.toFixed(2)).join(), '|', d.getRoot().listMaterials().map(m => m.getName()).join()); }

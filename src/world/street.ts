@@ -52,8 +52,8 @@ export function signals(C: Ctx) {
       const head = (hx: number, hy: number) => { M.box('dark', hx - 0.17, hy, -0.12, hx + 0.17, hy + 1.02, 0.1, ''); M.box('metald', hx - 0.3, hy - 0.1, -0.135, hx + 0.3, hy + 1.12, -0.12, ''); for (let k = 0; k < 3; k++) { const cy = hy + 0.83 - k * 0.32, N = 12, r = 0.115; for (let i = 0; i < N; i += 2) { const a0 = i / N * 6.2832, a1 = (i + 1) / N * 6.2832, a2 = (i + 2) / N * 6.2832; M.quad('siglens', [hx, cy, 0.112], [hx + Math.cos(a0) * r, cy + Math.sin(a0) * r, 0.108], [hx + Math.cos(a1) * r, cy + Math.sin(a1) * r, 0.108], [hx + Math.cos(a2) * r, cy + Math.sin(a2) * r, 0.108], { a: new Array(4).fill([j.i, group, k, 0]).flat() }); } M.box('dark', hx - 0.14, cy + 0.11, 0.1, hx + 0.14, cy + 0.13, 0.26, ''); } };
       head(-reach + 0.3, 5.2); head(-reach * 0.45, 5.15); head(0, 2.6); M.tube('metald', [0, 6.0, 0], [0, 8.6, 0], 0.08, 0.05, 8); M.tube('metald', [0, 8.4, 0], [-1.5, 8.7, 1.5], 0.045, 0.035, 8); M.box('metalw', -1.8, 8.66, 1.3, -1.3, 8.74, 1.8, ''); M.box('glowlamp', -1.76, 8.65, 1.34, -1.34, 8.662, 1.76, 'Y'); { const l = M.w([-1.6, 8.6, 1.6]); C.lamp(l[0], l[1], l[2], 0xffdab0, 9.0, 25, { street: 1 }); } const w = M.w([0, 0, 0]); C.box(w[0] - 0.13, 0, w[2] - 0.13, w[0] + 0.13, 6, w[2] + 0.13); };
     // each approach: the head faces the oncoming driver, pole on the far right corner
-    const e = 0.9; at(j.x + j.hx + e, j.z - j.hz - e, 0, 0, j.hx + e - 1.2); if (j.x > -150) at(j.x - j.hx - e, j.z + j.hz + e, 2, 0, j.hx + e - 1.2); else at(j.x - j.hx - e, j.z + j.hz + e, 2, 0, 6);
-    at(j.x - j.hx - e, j.z - j.hz - e, 1, 1, j.hz + e - 1.2); if (j.x > -150) at(j.x + j.hx + e, j.z + j.hz + e, 3, 1, j.hz + e - 1.2); }
+    const e = 0.9; at(j.x + j.hx + e, j.z - j.hz - e, 0, 0, j.hx + e - 1.2); if (j.x > -150) at(j.x - j.hx - e, j.z + j.hz + e, 2, 2, j.hx + e - 1.2); else at(j.x - j.hx - e, j.z + j.hz + e, 2, 2, 6);
+    at(j.x - j.hx - e, j.z - j.hz - e, 1, 1, j.hz + e - 1.2); if (j.x > -150) at(j.x + j.hx + e, j.z + j.hz + e, 3, 3, j.hz + e - 1.2); }
   M.frame(0, 0, 0);
 }
 export function roadSign(C: Ctx, x: number, z: number, q: number, cell: number, size = 0.6, y = 2.2, post = true) {

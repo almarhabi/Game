@@ -57,6 +57,11 @@ float metalnessFactor = metalness;
 #endif
 `;
   C.aomap_fragment = '';
+  // keep leaf coverage constant in distant mips, in the main pass and in shadow maps
+  C.alphatest_fragment = `#if defined(USE_ALPHATEST) && defined(USE_MAP)
+  { vec2 ts = vec2(textureSize(map, 0)); vec2 dx = dFdx(vMapUv * ts), dy = dFdy(vMapUv * ts); float lod = max(0.0, 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-8))); diffuseColor.a *= 1.0 + min(lod, 7.0) * 0.32; }
+#endif
+` + C.alphatest_fragment;
   // VAO: the vertex colour is baked ambient occlusion, not a tint
   C.color_fragment = '#ifdef VAO\n matAO *= vColor.r;\n#else\n' + C.color_fragment + '\n#endif';
 
@@ -201,7 +206,7 @@ gSun = vec4(0.0);
     gSpec = vec4(sqrt(clamp(material.specularColorBlended, 0.0, 1.0)), coatOut);
     gSun = sunOut;
     if (uCapture > 0.5) { // environment/probe captures have no deferred pass: add a cheap bounce here
-      vec3 E = rVol >= 0 ? (rVol == uProbeVol ? probeIrradiance(wpos, wnrm) : uVolAmbient[rVol]) : mix(uGroundBounce, uSkyAmb, 0.5 + 0.5 * wnrm.y) * 0.75;
+      vec3 E = rVol >= 0 ? volIrradiance(rVol, wpos, wnrm) : mix(uGroundBounce, uSkyAmb, 0.5 + 0.5 * wnrm.y) * 0.75;
       gl_FragColor.rgb += E * RECIPROCAL_PI * (material.diffuseContribution + material.specularColorBlended * 0.6) * matAO; }
   #endif
 #else

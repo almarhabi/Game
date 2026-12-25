@@ -4,7 +4,7 @@ import * as THREE from 'three';
 const M4 = (n: number) => Array.from({ length: n }, () => new THREE.Matrix4());
 const V3 = (n: number) => Array.from({ length: n }, () => new THREE.Vector3());
 
-export const MAX_VOLUMES = 8;
+export const MAX_VOLUMES = 13;
 export const CASCADES = 4;
 
 export const G = {
@@ -48,10 +48,9 @@ export const G = {
   uVisMin: { value: new THREE.Vector3(-300, 0, -300) },
   uVisSize: { value: new THREE.Vector3(600, 48, 600) },
   uProbeTex: { value: null as THREE.Texture | null },
-  uProbeMin: { value: new THREE.Vector3() },
-  uProbeMax: { value: new THREE.Vector3() },
-  uProbeRes: { value: new THREE.Vector3(2, 2, 2) },
-  uProbeVol: { value: -1 },
+  uVolPrb: { value: Array.from({ length: MAX_VOLUMES }, () => new THREE.Vector4(2, 2, 2, -1)) },
+  uProbeDim: { value: new THREE.Vector3(8, 6, 8) },
+  uVolBound: { value: [new THREE.Vector3(1e9, 1e9, 1e9), new THREE.Vector3(-1e9, -1e9, -1e9)] },
   uVolAmbient: { value: V3(MAX_VOLUMES) },
   uGroundBounce: { value: new THREE.Vector3(0.3, 0.27, 0.22) },
   uFog: { value: new THREE.Vector4(0.00035, 0.03, 0, 1) },

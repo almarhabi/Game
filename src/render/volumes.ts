@@ -38,15 +38,15 @@ export function bakeVisibility(r: THREE.WebGLRenderer, min: THREE.Vector3, size:
   return t;
 }
 
-export interface Volume { name: string; box: THREE.Box3; probes: THREE.Vector3; ambientDay: THREE.Vector3; lampAmbient: THREE.Vector3; center: THREE.Vector3; lampOn: number }
+export interface Volume { name: string; box: THREE.Box3; res: THREE.Vector3; z: number; center: THREE.Vector3; amb: THREE.Vector3; passes: number; i: number; dirty: number; near: number[] }
 
-/** Interior volumes with GPU-baked SH-L1 irradiance probes, refreshed continuously so lamps, curtains and the sun bounce for real. */
+/** Interior volumes with GPU-baked SH-L1 irradiance probes. Rooms are re-lit when a lamp, door, curtain or the sun changes, and idle otherwise. */
 export class Interiors {
-  list: Volume[] = []; active = -1; private cubeRT: THREE.WebGLCubeRenderTarget; private cubeCam: THREE.CubeCamera; private t: THREE.WebGL3DRenderTarget | null = null; private i = 0; private passes = 0;
-  private proj: THREE.RawShaderMaterial; private res = new THREE.Vector3(); private roomCube: THREE.WebGLCubeRenderTarget; private roomCam: THREE.CubeCamera; private pm: THREE.PMREMGenerator; private env: any = null; private envFace = 0; private envCool = 0;
+  list: Volume[] = []; current = -1; hide: THREE.Object3D[] = []; private cubeRT: THREE.WebGLCubeRenderTarget; private cubeCam: THREE.CubeCamera; private t: THREE.WebGL3DRenderTarget | null = null;
+  private proj: THREE.RawShaderMaterial; private roomCube: THREE.WebGLCubeRenderTarget; private roomCam: THREE.CubeCamera; private pm: THREE.PMREMGenerator; private env: any = null; private envCool = 0; private envVol = -1;
   constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene) {
-    this.cubeRT = new THREE.WebGLCubeRenderTarget(16, { type: THREE.HalfFloatType, generateMipmaps: false }); this.cubeCam = new THREE.CubeCamera(0.05, 400, this.cubeRT);
-    this.roomCube = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.roomCam = new THREE.CubeCamera(0.05, 400, this.roomCube); this.pm = new THREE.PMREMGenerator(r);
+    this.cubeRT = new THREE.WebGLCubeRenderTarget(16, { type: THREE.HalfFloatType, generateMipmaps: false }); this.cubeCam = new THREE.CubeCamera(0.05, 70, this.cubeRT);
+    this.roomCube = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.roomCam = new THREE.CubeCamera(0.05, 300, this.roomCube); this.pm = new THREE.PMREMGenerator(r);
     this.proj = pass(`in vec2 vUv; out vec4 o; uniform samplerCube uC; uniform int uB; const float S = 16.0;
       void main(){ vec3 a = vec3(0.0); float W = 0.0; for (int f = 0; f < 6; f++) for (float y = 0.5; y < S; y += 1.0) for (float x = 0.5; x < S; x += 1.0) { vec2 p = vec2(x, y) / S * 2.0 - 1.0;
         vec3 d = f == 0 ? vec3(1.0, p.y, p.x) : f == 1 ? vec3(-1.0, p.y, p.x) : f == 2 ? vec3(p.x, 1.0, p.y) : f == 3 ? vec3(p.x, -1.0, p.y) : f == 4 ? vec3(p.x, p.y, 1.0) : vec3(p.x, p.y, -1.0);
@@ -54,34 +54,32 @@ export class Interiors {
         a += c * w * (uB == 0 ? 1.0 : uB == 1 ? d.x : uB == 2 ? d.y : d.z); }
         a *= 12.566370614 / W; o = vec4(uB == 0 ? a * 0.25 : a * 0.5, 1.0); }`, { uC: { value: this.cubeRT.texture }, uB: { value: 0 } });
   }
-  add(name: string, box: THREE.Box3, center: THREE.Vector3, lampAmbient = new THREE.Vector3(0.12, 0.11, 0.09)) {
-    const s = box.getSize(new THREE.Vector3()); const v: Volume = { name, box, center, probes: new THREE.Vector3(Math.max(2, Math.round(s.x / 1.6)), 3, Math.max(2, Math.round(s.z / 1.6))), ambientDay: new THREE.Vector3(0.02, 0.02, 0.02), lampAmbient, lampOn: 1 };
-    this.list.push(v); const i = this.list.length - 1; if (i >= MAX_VOLUMES) throw new Error('too many volumes'); G.uVolMin.value[i].copy(box.min); G.uVolMax.value[i].copy(box.max); G.uVolCount.value = this.list.length; return i;
+  add(name: string, box: THREE.Box3, center?: THREE.Vector3, step = 1.6) {
+    const s = box.getSize(new THREE.Vector3()), n = (d: number) => Math.min(8, Math.max(2, Math.round(d / step))); const i = this.list.length; if (i >= MAX_VOLUMES) throw new Error('too many volumes');
+    this.list.push({ name, box, center: center ?? box.getCenter(new THREE.Vector3()), res: new THREE.Vector3(n(s.x), Math.min(6, Math.max(3, Math.round(s.y / 1.8))), n(s.z)), z: 0, amb: new THREE.Vector3(0.02, 0.018, 0.015), passes: 0, i: 0, dirty: 3, near: [] });
+    G.uVolMin.value[i].copy(box.min); G.uVolMax.value[i].copy(box.max); G.uVolAmbient.value[i].copy(this.list[i].amb); G.uVolCount.value = this.list.length; G.uVolBound.value[0].min(box.min); G.uVolBound.value[1].max(box.max); return i;
+  }
+  /** Allocates the probe atlas once all rooms are known. */
+  seal() {
+    let z = 0; for (const v of this.list) { v.z = z; z += v.res.z * 4; } this.t = new THREE.WebGL3DRenderTarget(8, 6, z, { format: THREE.RGBAFormat, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+    G.uProbeTex.value = this.t.texture; G.uProbeDim.value.set(8, 6, z); this.list.forEach((v, i) => { G.uVolPrb.value[i].set(v.res.x, v.res.y, v.res.z, -1); v.near = this.list.map((w, k) => ({ k, d: w.box.distanceToPoint(v.center) - (w === v ? 9 : 0) })).filter(o => o.d < 7).sort((a, b) => a.d - b.d).map(o => o.k); });
   }
   at(p: THREE.Vector3) { for (let i = 0; i < this.list.length; i++) if (this.list[i].box.containsPoint(p)) return i; return -1; }
-  activate(i: number) {
-    if (i === this.active) return; this.active = i; const v = this.list[i]; this.t?.dispose(); const p = this.res.copy(v.probes);
-    this.t = new THREE.WebGL3DRenderTarget(p.x, p.y, p.z * 4, { format: THREE.RGBAFormat, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
-    G.uProbeTex.value = this.t.texture; G.uProbeRes.value.copy(p); const m = 0.25; G.uProbeMin.value.copy(v.box.min).addScalar(m); G.uProbeMax.value.copy(v.box.max).addScalar(-m); G.uProbeVol.value = -1; G.uRoomVol.value = -1; this.i = 0; this.passes = 0; this.envFace = 0;
-  }
-  private camPos = new THREE.Vector3();
-  /** Updates up to n probes; the volume switches on once a full pass exists. */
-  update(n: number, hide: THREE.Object3D[], sunLum: number) {
-    for (let k = 0; k < this.list.length; k++) { const v = this.list[k]; const d = sunLum * 0.0045; G.uVolAmbient.value[k].set(d, d * 0.95, d * 0.85).addScaledVector(v.lampAmbient, v.lampOn); }
-    if (this.active < 0 || !this.t) return; const v = this.list[this.active], R = this.res, total = R.x * R.y * R.z, vis = hide.map(o => o.visible); hide.forEach(o => o.visible = false);
-    const sh = this.r.shadowMap.autoUpdate; this.r.shadowMap.autoUpdate = false; const split = G.uSplitSun.value; G.uSplitSun.value = 0; G.uCapture.value = 1;
-    if (this.passes === 0) n = Math.max(n, 6); const a = G.uProbeMin.value, b = G.uProbeMax.value;
+  /** Ask for fresh bounces: in one room and its neighbours, or everywhere. */
+  touch(i = -1, n = 2) { for (const k of i < 0 ? this.list.keys() : this.list[i].near) this.list[k].dirty = Math.max(this.list[k].dirty, n); this.envCool = Math.min(this.envCool, 12); }
+  /** Refreshes up to n probes near p; cheap to call every frame. */
+  update(n: number, p: THREE.Vector3) {
+    if (!this.t) return 0; let cur = this.at(p); this.current = cur; let first = cur; if (first < 0) { let bd = 30; this.list.forEach((v, i) => { const d = v.box.distanceToPoint(p); if (d < bd) { bd = d; first = i; } }); } if (first < 0) return 0;
+    const order = [...this.list[first].near]; const job = () => order.find(k => this.list[k].passes === 0) ?? order.find(k => this.list[k].dirty > 0) ?? -1;
+    const jobs = job() >= 0 || (cur >= 0 && (this.envVol !== cur || this.envCool >= 0)); if (!jobs) { return 0; } const vis = this.hide.map(o => o.visible); this.hide.forEach(o => o.visible = false); const sh = this.r.shadowMap.autoUpdate; this.r.shadowMap.autoUpdate = false; const split = G.uSplitSun.value; G.uSplitSun.value = 0; G.uCapture.value = 1; const ac = this.r.autoClear; let done = 0;
     for (let q = 0; q < n; q++) {
-      const ix = this.i % R.x, iy = Math.floor(this.i / R.x) % R.y, iz = Math.floor(this.i / (R.x * R.y));
-      this.camPos.set(a.x + (b.x - a.x) * ix / (R.x - 1), a.y + 0.15 + (b.y - a.y - 0.35) * iy / (R.y - 1), a.z + (b.z - a.z) * iz / (R.z - 1));
-      this.cubeCam.position.copy(this.camPos); this.cubeCam.updateMatrixWorld(true); this.cubeCam.update(this.r, this.scene);
-      for (let B = 0; B < 4; B++) { this.proj.uniforms.uB.value = B; const T: any = this.t; T.viewport.set(ix, iy, 1, 1); T.scissorTest = false; const ac = this.r.autoClear; this.r.autoClear = false; draw(this.r, this.proj, T, iz + B * R.z); this.r.autoClear = ac; }
-      if (++this.i >= total) { this.i = 0; this.passes++; G.uProbeVol.value = this.active; }
+      const k = job(); if (k < 0) break; const v = this.list[k], R = v.res, total = R.x * R.y * R.z, a = v.box.min, b = v.box.max, m = 0.25; const ix = v.i % R.x, iy = Math.floor(v.i / R.x) % R.y, iz = Math.floor(v.i / (R.x * R.y)); const L = (lo: number, hi: number, i: number, N: number) => lo + m + (hi - lo - 2 * m) * i / (N - 1);
+      this.cubeCam.position.set(L(a.x, b.x, ix, R.x), L(a.y, b.y, iy, R.y), L(a.z, b.z, iz, R.z)); this.cubeCam.updateMatrixWorld(true); this.cubeCam.update(this.r, this.scene); done++;
+      this.r.autoClear = false; const T: any = this.t; for (let B = 0; B < 4; B++) { this.proj.uniforms.uB.value = B; T.viewport.set(ix, iy, 1, 1); draw(this.r, this.proj, T, v.z + B * R.z + iz); } this.r.autoClear = ac;
+      if (++v.i >= total) { v.i = 0; v.passes++; v.dirty = Math.max(0, v.dirty - 1); G.uVolPrb.value[k].w = v.z; if (k === cur) this.envCool = Math.min(this.envCool, 1); }
     }
-    if (this.envCool-- <= 0 && this.passes > 0) { // one full room reflection capture every now and then
-      this.envCool = this.passes < 3 ? 20 : 90; this.roomCam.position.copy(v.center); this.roomCam.updateMatrixWorld(true); this.roomCam.update(this.r, this.scene); this.env = this.pm.fromCubemap(this.roomCube.texture, this.env); G.uEnvRoom.value = this.env.texture; G.uEnvLod.value.y = this.env.texture.mipmaps.length - 1; G.uRoomPos.value.copy(v.center); G.uRoomVol.value = this.active;
-    }
-    G.uSplitSun.value = split; G.uCapture.value = 0; this.r.shadowMap.autoUpdate = sh; hide.forEach((o, i) => o.visible = vis[i]); this.r.setRenderTarget(null);
+    if (cur >= 0 && this.list[cur].passes > 0 && (this.envVol !== cur || (this.envCool >= 0 && --this.envCool < 0))) { this.envVol = cur; const v = this.list[cur]; this.roomCam.position.copy(v.center); this.roomCam.updateMatrixWorld(true); this.roomCam.update(this.r, this.scene); this.env = this.pm.fromCubemap(this.roomCube.texture, this.env); G.uEnvRoom.value = this.env.texture; G.uEnvLod.value.y = this.env.texture.mipmaps.length - 1; G.uRoomPos.value.copy(v.center); G.uRoomVol.value = cur; this.envCool = v.dirty > 0 ? 40 : -1; }
+    if (this.envCool <= -2) this.envCool = -1; G.uSplitSun.value = split; G.uCapture.value = 0; this.r.shadowMap.autoUpdate = sh; this.hide.forEach((o, i) => o.visible = vis[i]); this.r.setRenderTarget(null); return done;
   }
-  get ready() { return this.passes > 0; }
+  get ready() { return this.list.every(v => v.passes > 0); }
 }

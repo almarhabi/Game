@@ -29,7 +29,7 @@ export function city(C: Ctx) {
     if (b.i === 1 && b.j === 2) { residence(C); row(C, r, RES.x1 + 0.02, x1, z0, z0 + 22, 2, seed, { corner: [false, true] }); row(C, r, xs, x1, z1 - D, z1, 0, seed + 100, { corner: cw }); }
     else if (b.i === 1 && b.j === 1) { row(C, r, x0, MOSQUE.x0 - 3, z1 - D, z1, 0, seed, { corner: [true, false] }); row(C, r, MOSQUE.x1 + 3, x1, z1 - D, z1, 0, seed + 100, { corner: [false, true] }); mosque(C); row(C, r, xs, x1, z0, z0 + 20, 2, seed + 200, { corner: cw }); }
     else if (b.i === 2 && b.j === 1) { showroom(C); row(C, r, SHOWROOM.x1 + 3, x1, z1 - D, z1, 0, seed, { corner: [false, true] }); row(C, r, xs, x1, z0, z0 + D, 2, seed + 100, { corner: cw }); }
-    else if (b.i === 0 && b.j === 2) { fuel(C); row(C, r, FUEL.x1 + 3, x1, z0, z0 + D, 2, seed, { corner: [false, true] }); row(C, r, xs, x1, z1 - D, z1, 0, seed + 100, { corner: [false, true] }); }
+    else if (b.i === 0 && b.j === 2) { fuel(C); row(C, r, FUEL.x1 + 3, -68, z0, z0 + D, 2, seed, { corner: [false, false] }); building(C, -67.9, z0 + 0.4, x1, z0 + D, { floors: 1, style: 4, seed: 606, fronts: [false, true, true, false] }); row(C, r, xs, x1, z1 - D, z1, 0, seed + 100, { corner: [false, true] }); }
     else { row(C, r, xs, x1, z0, z0 + D, 2, seed, { corner: [!sea, true] }); row(C, r, xs, x1, z1 - D, z1, 0, seed + 100, { corner: [!sea, true] }); }
   }
   // rear yards: parking bays, bins, pools of light

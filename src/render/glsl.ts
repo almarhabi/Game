@@ -73,7 +73,9 @@ float sunShadow1(vec3 wp){
   }
   return 1.0;
 }
+uniform vec3 uVolBound[2];
 int volumeAt(vec3 p){
+  if (any(lessThan(p, uVolBound[0])) || any(greaterThan(p, uVolBound[1]))) return -1;
   for (int i = 0; i < uVolCount; i++) if (all(greaterThan(p, uVolMin[i])) && all(lessThan(p, uVolMax[i]))) return i;
   return -1;
 }
@@ -104,18 +106,17 @@ vec3 evalLight(int id, vec3 p, int vol, out vec3 L){
 `;
 
 export const GLSL_PROBE = /* glsl */`
-uniform highp sampler3D uProbeTex; uniform vec3 uProbeMin; uniform vec3 uProbeMax; uniform vec3 uProbeRes; uniform int uProbeVol;
+uniform highp sampler3D uProbeTex; uniform vec4 uVolPrb[${MAX_VOLUMES}]; uniform vec3 uProbeDim;
 uniform vec3 uVolAmbient[${MAX_VOLUMES}]; uniform vec3 uGroundBounce;
-vec3 probeIrradiance(vec3 p, vec3 n){
-  vec3 t = clamp((p + n * 0.18 - uProbeMin) / (uProbeMax - uProbeMin), 0.0, 1.0);
-  vec3 r = uProbeRes; vec3 g = (t * (r - 1.0) + 0.5) / r;
-  // 4 SH bands stacked along z
-  float zz = clamp(g.z, 0.5 / r.z, 1.0 - 0.5 / r.z);
-  vec3 c0 = textureLod(uProbeTex, vec3(g.xy, (zz + 0.0) * 0.25), 0.0).rgb;
-  vec3 c1 = textureLod(uProbeTex, vec3(g.xy, (zz + 1.0) * 0.25), 0.0).rgb;
-  vec3 c2 = textureLod(uProbeTex, vec3(g.xy, (zz + 2.0) * 0.25), 0.0).rgb;
-  vec3 c3 = textureLod(uProbeTex, vec3(g.xy, (zz + 3.0) * 0.25), 0.0).rgb;
-  return max(c0 + c1 * n.x + c2 * n.y + c3 * n.z, c0 * 0.08);
+/** SH-L1 irradiance of one interior volume; every volume owns a block of slices in the atlas, so light never leaks through walls. */
+void probeSH(int v, vec3 p, out vec3 c0, out vec3 c1, out vec3 c2, out vec3 c3){
+  vec3 mn = uVolMin[v] + 0.25, mx = uVolMax[v] - 0.25; vec3 t = clamp((p - mn) / (mx - mn), 0.0, 1.0); vec4 r = uVolPrb[v];
+  vec2 xy = (t.xy * (r.xy - 1.0) + 0.5) / uProbeDim.xy; float z = t.z * (r.z - 1.0) + 0.5 + r.w; float d = 1.0 / uProbeDim.z;
+  c0 = textureLod(uProbeTex, vec3(xy, z * d), 0.0).rgb; c1 = textureLod(uProbeTex, vec3(xy, (z + r.z) * d), 0.0).rgb; c2 = textureLod(uProbeTex, vec3(xy, (z + 2.0 * r.z) * d), 0.0).rgb; c3 = textureLod(uProbeTex, vec3(xy, (z + 3.0 * r.z) * d), 0.0).rgb;
+}
+vec3 volIrradiance(int v, vec3 p, vec3 n){
+  if (uVolPrb[v].w < 0.0) return uVolAmbient[v];
+  vec3 c0, c1, c2, c3; probeSH(v, p + n * 0.18, c0, c1, c2, c3); return max(c0 + c1 * n.x + c2 * n.y + c3 * n.z, c0 * 0.08);
 }
 `;
 
@@ -133,14 +134,14 @@ vec4 skyVis(vec3 p){
 }
 float skyVisN(vec4 v, vec3 n){ return clamp(v.x + dot(v.yzw, n) , 0.03, 1.0); }
 vec3 indirectIrradiance(vec3 p, vec3 n, int vol){
-  if (vol >= 0) return vol == uProbeVol ? probeIrradiance(p, n) : uVolAmbient[vol];
+  if (vol >= 0) return volIrradiance(vol, p, n);
   float v = skyVisN(skyVis(p + n * 1.2), n);
   vec3 sky = envSky(n, 1.0) * PI;
   return sky * v + uGroundBounce * (1.0 - v) * (0.55 + 0.45 * clamp(-n.y + 0.5, 0.0, 1.0));
 }
 vec3 indirectRadiance(vec3 p, vec3 r, float rough, int vol){
   if (vol >= 0) {
-    if (vol != uRoomVol) return uVolAmbient[vol] / PI;
+    if (vol != uRoomVol) return volIrradiance(vol, p, r) / PI;
     vec3 a = (uVolMin[vol] - p) / r, b = (uVolMax[vol] - p) / r; vec3 m = max(a, b); float t = min(m.x, min(m.y, m.z));
     vec3 q = p + r * t - uRoomPos;
     return envRoom(normalize(q), rough);
