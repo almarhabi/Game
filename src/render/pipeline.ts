@@ -72,7 +72,7 @@ export class Pipeline {
     this.grid.update(G.uCamPos.value); const rtOn = q.rt && !!this.rt?.ready; G.uSplitSun.value = rtOn ? 1 : 0;
     // 1. opaque G-buffer (three renders the cascades first)
     this.sun.update(cam, sunOn); r.shadowMap.autoUpdate = true; cam.layers.set(0); if (G.uShadowNear.value === null) { G.uShadowNear.value = this.grey; G.uShadowFar.value = this.grey; }
-    scene.matrixWorldAutoUpdate = true; r.autoClear = true; r.setClearColor(0, 0); SHADOW_ONLY.visible = false; r.setRenderTarget(this.gb); r.render(scene, cam); SHADOW_ONLY.visible = false; if (sunOn) this.sun.bind(); else this.lampSh.bind(this.grey); r.shadowMap.autoUpdate = false; scene.matrixWorldAutoUpdate = false;
+    scene.matrixWorldAutoUpdate = true; r.autoClear = true; r.setClearColor(0, 0); SHADOW_ONLY.visible = false; r.setRenderTarget(this.gb); r.render(scene, cam); SHADOW_ONLY.visible = false; this.lampSh.restore(); if (sunOn) this.sun.bind(); else this.lampSh.bind(this.grey); r.shadowMap.autoUpdate = false; scene.matrixWorldAutoUpdate = false;
     const gt = this.gb.textures; U.tColor.value = gt[0]; U.tNormal.value = gt[1]; U.tAlbedo.value = gt[2]; U.tSpec.value = gt[3]; U.tSun.value = gt[4] ?? this.black; U.tDepth.value = this.gb.depthTexture; U.tHist.value = this.hist[this.hi].texture;
     // 2. half-res helpers
     draw(r, M.down, this.half); U.tHalf.value = this.half.texture; const gi = rtOn;

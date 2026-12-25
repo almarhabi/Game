@@ -52,11 +52,17 @@ export class Mesher {
       if (B.a.length) geo.setAttribute('aA', new THREE.Float32BufferAttribute(B.a, 4)); if (B.b.length) geo.setAttribute('aB', new THREE.Float32BufferAttribute(B.b, 4)); geo.setIndex(B.n > 65535 ? new THREE.Uint32BufferAttribute(B.idx, 1) : new THREE.Uint16BufferAttribute(B.idx, 1)); geo.computeBoundingSphere(); geo.computeBoundingBox();
       const me = new THREE.Mesh(geo, m); me.name = name; me.matrixAutoUpdate = false; me.castShadow = !m.transparent && (o.cast ? o.cast(name) : true); if (o.proxy && me.castShadow) { me.castShadow = false; const ck = k.slice(name.length); let P = px.get(ck); if (!P) px.set(ck, P = { p: [], i: [] }); const b0 = P.p.length / 3; for (const v of B.pos) P.p.push(v); for (const v of B.idx) P.i.push(v + b0); } me.receiveShadow = true; me.layers.set(m.transparent ? 1 : 0); if (!m.transparent) for (const l of o.layers ?? [3]) me.layers.enable(l); g.add(me);
     }
-    for (const P of px.values()) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P.p, 3)); geo.setIndex(new THREE.Uint32BufferAttribute(P.i, 1)); geo.computeBoundingSphere(); const me = new THREE.Mesh(geo, SHADOW_ONLY); me.name = 'shadowproxy'; me.matrixAutoUpdate = false; me.castShadow = true; g.add(me); }
+    for (const P of px.values()) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P.p, 3)); geo.setIndex(new THREE.Uint32BufferAttribute(P.i, 1)); geo.computeBoundingSphere(); const me = new THREE.Mesh(geo, SHADOW_ONLY); me.name = 'shadowproxy'; me.matrixAutoUpdate = false; me.castShadow = true; g.add(me);
+      // the same triangles again in 10 m cells, sharing the buffers: a lamp only draws what stands around it
+      const cells = new Map<string, number[]>(), p = P.p; for (let t = 0; t < P.i.length; t += 3) { const a = P.i[t] * 3, b = P.i[t + 1] * 3, c = P.i[t + 2] * 3; const k = Math.floor((p[a] + p[b] + p[c]) / 30) + ',' + Math.floor((p[a + 1] + p[b + 1] + p[c + 1]) / 24) + ',' + Math.floor((p[a + 2] + p[b + 2] + p[c + 2]) / 30); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(t); }
+      const ix = new Uint32Array(P.i.length); let n = 0; const at = geo.index!; const v = new THREE.Vector3(); for (const l of cells.values()) { const start = n, bx = new THREE.Box3(); for (const t of l) for (let e = 0; e < 3; e++) { const q = P.i[t + e]; ix[n++] = q; bx.expandByPoint(v.fromArray(p, q * 3)); } const cg = new THREE.BufferGeometry(); cg.setAttribute('position', geo.attributes.position); cg.setIndex(at); cg.setDrawRange(start, n - start); cg.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); const cm = new THREE.Mesh(cg, SHADOW_LAMP); cm.name = 'shadowproxy'; cm.matrixAutoUpdate = false; cm.castShadow = true; g.add(cm); }
+      (at.array as Uint32Array).set(ix); }
     this.bufs.clear(); return g;
   }
 }
 /** Drawn only into shadow maps: visibility is flipped on while three runs its shadow pass. */
 export const SHADOW_ONLY = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); SHADOW_ONLY.visible = false;
+/** Same, for the maps of the street lamps. */
+export const SHADOW_LAMP = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); SHADOW_LAMP.visible = false;
 export const rng = (seed: number) => { let s = (seed * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 export const pick = <T,>(r: () => number, a: T[]) => a[Math.floor(r() * a.length) % a.length];
