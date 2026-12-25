@@ -63,7 +63,9 @@ float metalnessFactor = metalness;
 #endif
 ` + C.alphatest_fragment;
   // VAO: the vertex colour is baked ambient occlusion, not a tint
-  C.color_fragment = '#ifdef VAO\n matAO *= vColor.r;\n#else\n' + C.color_fragment + '\n#endif';
+  C.color_pars_vertex += '\n#ifdef VAO\nvarying vec3 vInst;\n#endif\n'; C.color_pars_fragment += '\n#ifdef VAO\nvarying vec3 vInst;\n#endif\n';
+  C.color_vertex = '#ifdef VAO\n vInst = vec3(1.0);\n#endif\n' + C.color_vertex.replace('vColor.rgb *= instanceColor.rgb;', '#ifdef VAO\n vInst = instanceColor.rgb;\n#else\n vColor.rgb *= instanceColor.rgb;\n#endif');
+  C.color_fragment = '#ifdef VAO\n matAO *= vColor.r; diffuseColor.rgb *= vInst;\n#else\n' + C.color_fragment + '\n#endif';
 
   // --- wetness, macro variation; runs right before the BRDF inputs are built ----------------------
   C.lights_physical_fragment = /* glsl */`
@@ -218,7 +220,7 @@ gSun = vec4(0.0);
   // --- uniforms ----------------------------------------------------------------------------------
   const base = function (this: any, shader: any) {
     Object.assign(shader.uniforms, G);
-    shader.uniforms.uObjFlag = this.userData.flagU ?? FLAG_WORLD;
+    const fl = this.userData.flagU ?? FLAG_WORLD; shader.uniforms.uObjFlag = typeof fl === 'number' ? { value: fl } : fl;
     const cu = this.userData.customUniforms; if (cu) Object.assign(shader.uniforms, cu);
     const h = this.userData.hooks;
     if (h) {
