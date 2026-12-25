@@ -60,15 +60,16 @@ bool ssTrace(vec3 P, vec3 R, float jit, float maxD, out vec2 huv, out float conf
 vec3 histAt(vec2 huv){ float z = textureLod(tHalf, huv, 0.0).x; vec3 w = (uViewInv * vec4(viewPosZ(huv, min(z, 5e3)), 1.0)).xyz; vec4 p = uPrevVP * vec4(w, 1.0); vec2 u = p.xy / p.w * 0.5 + 0.5; if (any(lessThan(u, vec2(0.0))) || any(greaterThan(u, vec2(1.0)))) u = huv; return min(textureLod(tHist, u, 0.0).rgb, vec3(120.0)); }
 `;
 
-export const REFL_FRAG = H + `uniform sampler2D tHalf, tHist;\n` + GLSL_COMMON + REC + TRACE_COMMON + SSR_FN + /* glsl */`
+export const REFL_FRAG = H + `uniform sampler2D tHalf, tHist, tExpo;\n` + GLSL_COMMON + REC + TRACE_COMMON + SSR_FN + /* glsl */`
 void main(){ vec4 h = textureLod(tHalf, vUv, 0.0); if (h.x > 9e4 || h.w > 0.5) { o = vec4(0.0); return; }
   vec3 P = viewPosZ(vUv, h.x); vec3 N = normalize((uView * vec4(octDec(h.yz), 0.0)).xyz); vec3 V = normalize(-P); vec2 u = vec2(ign(gl_FragCoord.xy), ign(gl_FragCoord.yx + 113.7));
   float a = h.w * h.w; vec3 Hn = N; if (h.w > 0.07) { mat3 B = basis(N); Hn = B * ggxVNDF(V * B, a, u * vec2(0.8, 1.0)); } vec3 R = reflect(-V, Hn); if (dot(R, N) <= 0.0) R = reflect(-V, N);
-  vec2 q; float c; if (ssTrace(P + N * 0.01 * h.x * 0.25, R, u.x * 0.9 + 0.1, 60.0, q, c)) { c *= smoothstep(0.5, 0.36, h.w); o = vec4(histAt(q) * c, c); } else o = vec4(0.0); }`;
+  vec2 q; float c; if (ssTrace(P + N * 0.01 * h.x * 0.25, R, u.x * 0.9 + 0.1, 60.0, q, c)) { c *= smoothstep(0.5, 0.36, h.w); float uExp = max(textureLod(tExpo, vec2(0.5), 0.0).r, 0.012); vec3 hc = histAt(q); float pk = max(hc.r, max(hc.g, hc.b)) * uExp, mxp = mix(40.0, 5.0, smoothstep(0.08, 0.34, h.w)); /* one lucky ray on a rough wet slab must not outshine its neighbours */ if (pk > mxp) hc *= mxp / pk; o = vec4(hc * c, c); } else o = vec4(0.0); }`;
 
-export const REFL_BLUR = H + /* glsl */`uniform sampler2D tIn, tHalf; uniform vec2 uTexel;
-void main(){ vec4 h = textureLod(tHalf, vUv, 0.0); vec4 c = textureLod(tIn, vUv, 0.0); if (h.w > 0.5 || h.x > 9e4) { o = c; return; } float r = clamp(h.w * 9.0, 0.6, 3.0); vec4 s = c; float w = 1.0; float lc = 1.0 / (1.0 + max(c.r, max(c.g, c.b))); s *= lc; w = lc;
-  for (int i = 0; i < 8; i++) { float a = float(i) * 2.399963; vec2 q = vUv + vec2(cos(a), sin(a)) * sqrt(float(i) + 1.0) * 0.6 * r * uTexel; vec4 g = textureLod(tHalf, q, 0.0); float k = step(abs(g.x - h.x), 0.05 * h.x) * exp(-dot(g.yz - h.yz, g.yz - h.yz) * 60.0); vec4 t = textureLod(tIn, q, 0.0); k *= 1.0 / (1.0 + max(t.r, max(t.g, t.b))); s += t * k; w += k; } o = s / w; }`;
+export const REFL_BLUR = H + /* glsl */`uniform sampler2D tIn, tHalf, tExpo; uniform vec2 uTexel; uniform float uSpread, uFrame;
+float ign(vec2 p){ p += 5.588238 * mod(uFrame, 64.0); return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+void main(){ float uExp = max(textureLod(tExpo, vec2(0.5), 0.0).r, 0.012); vec4 h = textureLod(tHalf, vUv, 0.0); vec4 c = textureLod(tIn, vUv, 0.0); if (h.w > 0.5 || h.x > 9e4) { o = c; return; } float r = clamp(h.w * 9.0, 0.6, 3.4) * mix(1.0, uSpread, smoothstep(0.06, 0.2, h.w)), rot = ign(gl_FragCoord.xy) * 6.283 * step(1.5, uSpread); vec4 s = c; float w = 1.0; float lc = 1.0 / (1.0 + max(c.r, max(c.g, c.b)) * uExp); s *= lc; w = lc;
+  for (int i = 0; i < 8; i++) { float a = float(i) * 2.399963 + rot; vec2 q = vUv + vec2(cos(a), sin(a)) * sqrt(float(i) + 1.0) * 0.6 * r * uTexel; vec4 g = textureLod(tHalf, q, 0.0); float k = step(abs(g.x - h.x), 0.05 * h.x) * exp(-dot(g.yz - h.yz, g.yz - h.yz) * 60.0); vec4 t = textureLod(tIn, q, 0.0); k *= 1.0 / (1.0 + max(t.r, max(t.g, t.b)) * uExp); s += t * k; w += k; } o = s / w; }`;
 
 /** Ray-marched participating media: sun shafts through the cascades + glow around lamps. */
 export const VOL_FRAG = H + `uniform sampler2D tHalf;\n` + GLSL_COMMON + REC + /* glsl */`
@@ -114,19 +115,18 @@ void main(){ ivec2 px = ivec2(gl_FragCoord.xy); float d = texelFetch(tDepth, px,
   if (uUseVol > 0.5) { vec4 v = textureLod(tVol, vUv, 0.0); c = c * v.a + v.rgb; }
   o = vec4(max(c, vec3(0.0)), 1.0); gl_FragDepth = d; }`;
 
-export const TAA_FRAG = H + REC + /* glsl */`uniform sampler2D tColor, tHist; uniform vec2 uJit; uniform float uReset, uFeedback;
+export const TAA_FRAG = H + REC + /* glsl */`uniform sampler2D tColor, tHist, tExpo; uniform vec2 uJit; uniform float uReset, uFeedback;
 vec3 toY(vec3 c){ return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); } vec3 frY(vec3 c){ float t = c.x - c.z; return vec3(t + c.y, c.x + c.z, t - c.y); }
 vec3 tm(vec3 c){ return c / (1.0 + max(c.r, max(c.g, c.b))); } vec3 itm(vec3 c){ return c / max(1.0 - max(c.r, max(c.g, c.b)), 1e-3); }
-uniform float uExp;
 vec3 cat(sampler2D t, vec2 uv){ vec2 sz = vec2(textureSize(t, 0)); vec2 p = uv * sz, c = floor(p - 0.5) + 0.5, f = p - c; vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f); vec2 w12 = w1 + w2, t0 = (c - 1.0) / sz, t3 = (c + 2.0) / sz, t12 = (c + w2 / w12) / sz;
   vec4 r = vec4(textureLod(t, vec2(t12.x, t0.y), 0.0).rgb, 1.0) * (w12.x * w0.y) + vec4(textureLod(t, vec2(t0.x, t12.y), 0.0).rgb, 1.0) * (w0.x * w12.y) + vec4(textureLod(t, t12, 0.0).rgb, 1.0) * (w12.x * w12.y) + vec4(textureLod(t, vec2(t3.x, t12.y), 0.0).rgb, 1.0) * (w3.x * w12.y) + vec4(textureLod(t, vec2(t12.x, t3.y), 0.0).rgb, 1.0) * (w12.x * w3.y); return max(r.rgb / r.a, 0.0); }
-void main(){ ivec2 p = ivec2(gl_FragCoord.xy); ivec2 m = textureSize(tColor, 0) - 1; float e = uExp; vec3 c = tm(texelFetch(tColor, p, 0).rgb * e); if (uReset > 0.5) { o = vec4(itm(c) / e, 1.0); return; }
+void main(){ ivec2 p = ivec2(gl_FragCoord.xy); ivec2 m = textureSize(tColor, 0) - 1; float e = max(textureLod(tExpo, vec2(0.5), 0.0).r, 0.012); vec3 c = tm(texelFetch(tColor, p, 0).rgb * e); if (uReset > 0.5) { o = vec4(itm(c) / e, 1.0); return; }
   vec3 m1 = vec3(0.0), m2 = vec3(0.0); float bd = 2.0; ivec2 bp = p; vec3 cs = vec3(0.0); float cw = 0.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 q = clamp(p + ivec2(x, y), ivec2(0), m); vec3 s = toY(tm(texelFetch(tColor, q, 0).rgb * e)); m1 += s; m2 += s * s; float d = texelFetch(tDepth, q, 0).r; if (d < bd) { bd = d; bp = q; } vec2 of = vec2(x, y) - uJit; float w = exp(-dot(of, of) * 2.0); cs += s * w; cw += w; }
   vec2 uv = (vec2(bp) + 0.5) * uTexel; vec3 w = worldPos(uv, bd); float fl = texelFetch(tNormal, bp, 0).a; if (fl > 0.5 && fl < 1.5) w = (uObjDelta * vec4(w, 1.0)).xyz; vec4 pp = uPrevVP * vec4(w, 1.0); vec2 huv = pp.xy / pp.w * 0.5 + 0.5; vec2 vel = uv - uJit * uTexel - huv; huv = vUv - vel;
   vec3 cur = cs / cw; vec3 mu = m1 / 9.0, sg = sqrt(max(m2 / 9.0 - mu * mu, 0.0)); if (any(lessThan(huv, vec2(0.0))) || any(greaterThan(huv, vec2(1.0)))) { o = vec4(itm(frY(cur)) / e, 1.0); return; }
-  vec3 h = toY(tm(cat(tHist, huv) * e)); float sp = length(vel / uTexel); float g = mix(1.35, 0.85, clamp(sp * 0.08, 0.0, 1.0)); vec3 ex = sg * g + 1e-5; vec3 dv = h - mu; vec3 a = abs(dv / ex); float mx = max(a.x, max(a.y, a.z)); if (mx > 1.0) h = mu + dv / mx;
-  float k = mix(uFeedback, 0.82, clamp(sp * 0.03, 0.0, 1.0)); vec3 r = mix(cur, h, k); o = vec4(max(itm(max(frY(r), 0.0)) / e, 0.0), 1.0); }`;
+  vec3 h = toY(tm(cat(tHist, huv) * e)); float sp = length(vel / uTexel); float g = fl > 1.5 ? 0.8 : mix(1.35, 0.85, clamp(sp * 0.08, 0.0, 1.0)); vec3 ex = sg * g + 1e-5; vec3 dv = h - mu; vec3 a = abs(dv / ex); float mx = max(a.x, max(a.y, a.z)); if (mx > 1.0) h = mu + dv / mx;
+  float k = mix(uFeedback, 0.82, clamp(sp * 0.03, 0.0, 1.0)); if (fl > 1.5) k = min(k, 0.7); /* walkers and traffic carry no velocity: keep their history short */ vec3 r = mix(cur, h, k); o = vec4(max(itm(max(frY(r), 0.0)) / e, 0.0), 1.0); }`;
 
 export const LUM_FRAG = H + `uniform sampler2D tIn; void main(){ vec2 p = vUv; float s = 0.0; for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) { vec3 c = textureLod(tIn, p + (vec2(x, y) - 1.0) * vec2(0.005, 0.007), 0.0).rgb; s += clamp(log2(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-6)), -16.0, 8.0); } vec2 q = vUv - 0.5; float w = exp(-dot(q, q) * 5.0) + 0.08; o = vec4(s / 9.0 * w, w, 0.0, 1.0); }`;
 export const ADAPT_FRAG = H + `uniform sampler2D tIn, tPrev; uniform float uDt, uReset, uBias; void main(){ vec2 a = textureLod(tIn, vec2(0.5), 10.0).rg; float l = a.x / max(a.y, 1e-5); 

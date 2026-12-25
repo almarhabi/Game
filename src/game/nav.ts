@@ -3,7 +3,7 @@ import { BLOCKS, EW, NS, PROM, ROADS, type Road } from '../world/layout';
 import { RES, SHOWROOM, FUEL, MOSQUE } from '../world/places';
 import type { Site } from '../world/neon';
 
-export const STREET: Record<string, string> = { corniche: 'Corniche Road', n1: 'Marjan Street', n2: 'Lulu Street', n3: 'Dana Street', e1: 'Harbour Lane', e2: 'Falak Street', main: 'Boulevard 0', e4: 'Nahham Street', e5: 'Sarab Lane' };
+export const STREET: Record<string, string> = { corniche: 'Corniche Road', n1: 'Marjan Street', n2: 'Lulu Street', n3: 'Dana Street', e1: 'Harbour Lane', e2: 'Falak Street', main: 'Nakheel Boulevard', e4: 'Nahham Street', e5: 'Sarab Lane' };
 export interface Snap { r: Road; t: number; x: number; z: number; d: number }
 /** nearest point on a road centre line */
 export function snap(x: number, z: number): Snap { let b: Snap | null = null; for (const r of ROADS) { const lo = r.axis === 'z' ? EW[0].c : NS[0].c, hi = r.axis === 'z' ? EW[EW.length - 1].c : NS[NS.length - 1].c; const t = THREE.MathUtils.clamp(r.axis === 'z' ? z : x, lo, hi); const px = r.axis === 'z' ? r.c : t, pz = r.axis === 'z' ? t : r.c; const d = Math.hypot(px - x, pz - z) - r.hw * 0.5; if (!b || d < b.d) b = { r, t, x: px, z: pz, d }; } return b!; }

@@ -89,7 +89,7 @@ float metalnessFactor = metalness;
       float w = uWet * expo * mix(0.55 + 0.45 * texture2D(uNoise, vec2(wpos.x + wpos.z, wpos.y * 0.15) * 0.31).b, 1.0, up);
       float por = clamp((roughnessFactor - 0.25) * 1.6, 0.0, 1.0) * (1.0 - metalnessFactor);
       diffuseColor.rgb *= mix(1.0, 0.42, w * por);
-      roughnessFactor = mix(roughnessFactor, max(0.09, roughnessFactor * 0.38), w * mix(0.55, 1.0, up));
+      roughnessFactor = mix(roughnessFactor, max(0.075, roughnessFactor * mix(0.38, 0.2, up)), w * mix(0.55, 1.0, up));
       #ifdef PUDDLE
       if (up > 0.9) {
         float n1 = texture2D(uNoise, wpos.xz * 0.031).r, n2 = texture2D(uNoise, wpos.xz * 0.19 + 0.21).g;
@@ -99,9 +99,9 @@ float metalnessFactor = metalness;
         #endif
         float pd = smoothstep(1.0 - uPuddle * 0.62, 1.0 - uPuddle * 0.62 + 0.055, h) * expo;
         vec3 fl = vec3(0.0, 1.0, 0.0);
-        if (uRain > 0.01) { float fade = exp(-length(vViewPosition) * 0.045); fl.xz += ripples(wpos.xz) * uRain * 0.22 * fade * mix(0.25, 1.0, pd); }
+        if (uRain > 0.01) { float fade = exp(-length(vViewPosition) * 0.045); fl.xz += ripples(wpos.xz) * uRain * 0.075 * fade * mix(0.12, 1.0, pd); }
         fl = normalize(fl);
-        wnrm = normalize(mix(wnrm, fl, max(pd * 0.97, w * 0.35)));
+        wnrm = normalize(mix(wnrm, fl, max(pd * 0.97, w * 0.62)));
         normal = normalize((viewMatrix * vec4(wnrm, 0.0)).xyz);
         roughnessFactor = mix(roughnessFactor, 0.035, pd);
         diffuseColor.rgb *= mix(1.0, 0.62, pd);
