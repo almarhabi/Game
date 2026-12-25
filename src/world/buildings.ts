@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { Mesher, pick, rng } from './mesher';
 import { SHOPS, signUV } from './signs';
 
-export interface Ctx { M: Mesher; box: (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => void; inst: (n: string, x: number, y: number, z: number, ry?: number, s?: number) => void; lamp: (x: number, y: number, z: number, c: number, i: number, range: number, o?: any) => void }
+export interface Ctx { M: Mesher; box: (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => void; inst: (n: string, x: number, y: number, z: number, ry?: number, s?: number) => void; lamp: (x: number, y: number, z: number, c: number, i: number, range: number, o?: any) => void; sites: import('./neon').Site[] }
 type T3 = [number, number, number];
+/** soot, rust and cold concrete: the city has been through a lot */
+const GRIME: T3[] = [[0.62, 0.64, 0.68], [0.46, 0.5, 0.55], [0.7, 0.62, 0.54], [0.38, 0.42, 0.46], [0.78, 0.78, 0.8], [0.5, 0.42, 0.4], [0.42, 0.52, 0.52]];
 const TINTS: Record<string, T3[]> = {
   render: [[1.05, 1.08, 1.12], [1, 0.97, 0.92], [1.08, 1.12, 1.2], [0.86, 0.86, 0.88], [0.98, 0.9, 0.8], [0.72, 0.72, 0.74]], plaster: [[1.08, 1.08, 1.08], [0.98, 0.94, 0.88], [0.82, 0.84, 0.86], [1.05, 0.96, 0.84]], stucco: [[1.1, 1.12, 1.14], [1, 0.93, 0.84], [0.95, 0.84, 0.72], [1.06, 1.05, 1.0], [0.8, 0.8, 0.8]], limestone: [[1.1, 1.13, 1.18], [1.08, 1.04, 0.98], [1, 1, 1]], travertine: [[1, 1, 1], [1.05, 1.08, 1.12], [0.88, 0.86, 0.85]], concrete: [[1, 1, 1]], marblew: [[1, 1, 1]], blocks: [[1, 0.95, 0.88]],
 };
@@ -79,7 +81,7 @@ export interface Hole { q: number; f: number; u0: number; u1: number }
 export interface BOpt { holes?: Hole[];  floors: number; style: number; gf?: number; shops?: (number | null)[][]; seed: number; fronts: boolean[]; rich?: boolean; roofStuff?: boolean; noBody?: boolean; wall?: string; tint?: T3; skipGF?: boolean[] }
 /** fronts: [south, east, north, west] = has shops on that side */
 export function building(C: Ctx, x0: number, z0: number, x1: number, z1: number, o: BOpt) {
-  const { M } = C; const r = rng(o.seed); for (let i = 0; i < 4; i++) r(); const S = STYLES[o.style]; const wall = o.wall ?? pick(r, S.wall), tint = o.tint ?? pick(r, TINTS[wall] ?? [[1, 1, 1]] as T3[]); const gf = o.gf ?? 4.4, base = 0.15; const top = base + gf + o.floors * S.fh; const rich = o.rich ?? true;
+  const { M } = C; const r = rng(o.seed); for (let i = 0; i < 4; i++) r(); const S = STYLES[o.style]; const wall = o.wall ?? pick(r, S.wall), tint = o.tint ?? (pick(r, TINTS[wall] ?? [[1, 1, 1]] as T3[]).map((v, i) => v * GRIME[o.seed % GRIME.length][i]) as T3); const gf = o.gf ?? 4.4, base = 0.15; const top = base + gf + o.floors * S.fh; const rich = o.rich ?? true; C.sites.push({ x0, z0, x1, z1, top, gf, floors: o.floors, fh: S.fh, fronts: o.fronts, seed: o.seed, home: !!o.noBody });
   const sides = [[x0, z1, x1 - x0], [x1, z1, z1 - z0], [x1, z0, x1 - x0], [x0, z0, z1 - z0]];
   sides.forEach(([ox, oz, W], q) => {
     M.frame(ox, base, oz, q); const org = { x: ox, y: base, z: oz, q };

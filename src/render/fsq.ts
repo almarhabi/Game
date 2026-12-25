@@ -7,7 +7,7 @@ const mesh = new THREE.Mesh(geo); mesh.frustumCulled = false; mesh.matrixAutoUpd
 const scene = new THREE.Scene(); scene.add(mesh); scene.matrixWorldAutoUpdate = false;
 
 export const FS_VERT = /* glsl */`in vec3 position; out vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
-const PRE = `precision highp float; precision highp int; precision highp sampler2D; precision highp sampler3D; precision highp samplerCube; precision highp usampler2D;\n`;
+const PRE = `precision highp float; precision highp int; precision highp sampler2D; precision highp sampler3D; precision highp samplerCube; precision highp usampler2D; precision highp isampler2D;\n`;
 
 export function pass(frag: string, uniforms: Record<string, THREE.IUniform>, defines: Record<string, any> = {}, extra: Partial<THREE.ShaderMaterialParameters> = {}) {
   const m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FS_VERT, fragmentShader: PRE + frag, uniforms, defines, depthTest: false, depthWrite: false, ...extra });

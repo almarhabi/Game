@@ -27,7 +27,7 @@ const halton = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /
 
 export class Pipeline {
   r: THREE.WebGLRenderer; q: Quality = QUALITY.high; w = 1; h = 1; sun: CascadedSun; grid = new LightGrid(); sky: Sky; rooms: Interiors; rt: RayTracer | null = null;
-  exposureBias = 0; bloomK = 0.045; fade = 1; grain = 0.022; reset = true; transparents = true; scaleMul = 1; vehDelta = new THREE.Matrix4(); mie = 0.0012; dust = 0.012;
+  exposureBias = 0; neo = 1; bloomK = 0.045; fade = 1; grain = 0.022; reset = true; transparents = true; scaleMul = 1; vehDelta = new THREE.Matrix4(); mie = 0.0012; dust = 0.012;
   private gb!: THREE.WebGLRenderTarget; private half!: THREE.WebGLRenderTarget; private ao!: THREE.WebGLRenderTarget[]; private refl!: THREE.WebGLRenderTarget[]; private vol!: THREE.WebGLRenderTarget; hdr!: THREE.WebGLRenderTarget; private scopy!: THREE.WebGLRenderTarget; private hist!: THREE.WebGLRenderTarget[]; private hi = 0; private bl: THREE.WebGLRenderTarget[] = [];
   private lum = rt(32, 32, THREE.FloatType, THREE.RGBAFormat, THREE.LinearFilter, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); private ex = [rt(1, 1, THREE.FloatType), rt(1, 1, THREE.FloatType)]; private exi = 0;
   private U: any; private M: Record<string, THREE.RawShaderMaterial> = {}; private prevVP = new THREE.Matrix4(); private frame = 0; private black: THREE.DataTexture; private grey: THREE.DataTexture; readonly halfFloatLinear: boolean;
@@ -47,7 +47,7 @@ export class Pipeline {
     this.M.copy = pass(`in vec2 vUv; out vec4 o; uniform sampler2D tIn; void main(){ o = vec4(min(textureLod(tIn, vUv, 0.0).rgb, vec3(500.0)), 1.0); }`, { tIn: { value: null } });
     this.M.lum = pass(S.LUM_FRAG, { tIn: { value: null } }); this.M.adapt = pass(S.ADAPT_FRAG, { tIn: { value: null }, tPrev: { value: null }, uDt: { value: 0 }, uReset: { value: 1 }, uBias: { value: 0 } });
     this.M.bd = pass(S.BLOOM_DOWN, { tIn: { value: null }, tE: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 } }); this.M.bu = pass(S.BLOOM_UP, { tIn: { value: null }, uTexel: { value: new THREE.Vector2() }, uK: { value: 0.6 } }, {}, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation } as any);
-    this.M.fin = pass(S.FINAL_FRAG, { tIn: { value: null }, tBloom: { value: null }, tE: { value: null }, uTexel: { value: new THREE.Vector2() }, uTime: G.uTime, uGrain: { value: 0.02 }, uVig: { value: 0.55 }, uSharp: { value: 0.55 }, uBloom: { value: 0.045 }, uFade: { value: 1 }, uCA: { value: 0.0016 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uSat: { value: 1.12 }, uContrast: { value: 1.12 }, uWetLens: { value: 0 } });
+    this.M.fin = pass(S.FINAL_FRAG, { tIn: { value: null }, tBloom: { value: null }, tE: { value: null }, uTexel: { value: new THREE.Vector2() }, uTime: G.uTime, uGrain: { value: 0.02 }, uVig: { value: 0.55 }, uSharp: { value: 0.55 }, uBloom: { value: 0.045 }, uFade: { value: 1 }, uCA: { value: 0.0016 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uSat: { value: 1.12 }, uContrast: { value: 1.12 }, uWetLens: { value: 0 }, uNeo: { value: 1 } });
   }
   setQuality(q: Quality) { this.q = q; this.sun.setSize(q.shadow); G.uShadowTaps.value.set(q.taps[0], q.taps[1]); this.w = 0; this.reset = true; }
   resize(cw: number, ch: number, dpr: number) {
@@ -92,7 +92,7 @@ export class Pipeline {
     let s: THREE.Texture = dst.texture, tw = 1 / this.w, th = 1 / this.h; for (let i = 0; i < this.bl.length; i++) { const b = M.bd.uniforms; b.tIn.value = s; b.tE.value = E; b.uTexel.value.set(tw, th); b.uFirst.value = i === 0 ? 1 : 0; draw(r, M.bd, this.bl[i]); s = this.bl[i].texture; tw = 1 / this.bl[i].width; th = 1 / this.bl[i].height; }
     r.autoClear = false; for (let i = this.bl.length - 1; i > 0; i--) { const b = M.bu.uniforms; b.tIn.value = this.bl[i].texture; b.uTexel.value.set(1 / this.bl[i].width, 1 / this.bl[i].height); b.uK.value = 0.62; draw(r, M.bu, this.bl[i - 1]); } r.autoClear = true;
     // 7. tonemap + grade to the canvas
-    const F = M.fin.uniforms; F.tIn.value = dst.texture; F.tBloom.value = this.bl[0].texture; F.tE.value = E; F.uTexel.value.set(1 / this.w, 1 / this.h); F.uFade.value = this.fade; F.uGrain.value = this.grain; F.uBloom.value = this.bloomK; draw(r, M.fin, null); this.reset = false;
+    const F = M.fin.uniforms; F.tIn.value = dst.texture; F.tBloom.value = this.bl[0].texture; F.tE.value = E; F.uTexel.value.set(1 / this.w, 1 / this.h); F.uFade.value = this.fade; F.uNeo.value = this.neo * (0.35 + 0.65 * G.uNight.value); F.uGrain.value = this.grain; F.uBloom.value = this.bloomK; draw(r, M.fin, null); this.reset = false;
     cam.updateProjectionMatrix(); 
   }
 }

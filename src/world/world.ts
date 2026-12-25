@@ -13,6 +13,7 @@ import { city } from './places';
 import type { Ctx } from './buildings';
 import { PROM } from './layout';
 import { mergeBaked } from '../core/geo';
+import { dress, neonMaterials, NeonLife } from './neon';
 
 export type Box = [number, number, number, number, number, number];
 export const Glow = { lamp: { value: 0 }, sign: { value: 0 }, cold: { value: 0 }, room: { value: 1 }, screen: { value: 0.35 } };
@@ -26,18 +27,18 @@ const windHook = (h: number) => ({ key: 'wind' + h, vertexPars: 'uniform vec4 uW
  float ph = dot(ip.xz, vec2(0.13, 0.17)); float hh = max(position.y, 0.0) / ${h.toFixed(1)}; float g = 0.55 + 0.45 * sin(uTime * 0.7 + ph) * sin(uTime * 0.31 + ph * 2.1); float w = uWind.z * g; float r = length(position.xz); transformed.xz += uWind.xy * w * hh * hh * ${(h * 0.05).toFixed(3)}; float fl = sin(uTime * (2.3 + 3.0 * uWind.z) + position.x * 2.1 + position.z * 1.7 + ph * 5.0); transformed.y += fl * w * 0.10 * smoothstep(0.2, 1.8, r); transformed.x += sin(uTime * 3.1 + position.y * 4.0 + ph) * w * 0.05 * smoothstep(0.15, 1.2, r); }` });
 
 export class World {
-  group = new THREE.Group(); boxes: Box[] = []; mats!: Record<string, THREE.Material>; street: Lamp[] = []; shops: Lamp[] = []; insts = new Map<string, { m: THREE.Matrix4[] }>(); sea!: THREE.Mesh; height = 0; mesher = new Mesher(); ctx!: Ctx; jet!: THREE.Mesh;
+  group = new THREE.Group(); boxes: Box[] = []; mats!: Record<string, THREE.Material>; street: Lamp[] = []; shops: Lamp[] = []; insts = new Map<string, { m: THREE.Matrix4[] }>(); sea!: THREE.Mesh; height = 0; mesher = new Mesher(); ctx!: Ctx; jet!: THREE.Mesh; neon!: NeonLife;
   constructor(public as: Assets, public pl: Pipeline, public scene: THREE.Scene) { scene.add(this.group); }
   async build(progress: (s: string) => Promise<void>) {
     await loadFonts(); const M = this.mats = cityMaterials(this.as); this.extraMats(M); await progress('Laying out the streets');
-    const _q = new THREE.Quaternion(), _y = new THREE.Vector3(0, 1, 0); const C: Ctx = this.ctx = { M: this.mesher, box: (a, b, c, d, e, f) => this.boxes.push([a, b, c, d, e, f]),
+    const _q = new THREE.Quaternion(), _y = new THREE.Vector3(0, 1, 0); const C: Ctx = this.ctx = { sites: [], M: this.mesher, box: (a, b, c, d, e, f) => this.boxes.push([a, b, c, d, e, f]),
       inst: (n, x, y, z, ry = 0, s = 1) => { let l = this.insts.get(n); if (!l) this.insts.set(n, l = { m: [] }); l.m.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _q.setFromAxisAngle(_y, ry), new THREE.Vector3(s, s, s))); },
-      lamp: (x, y, z, c, i, range, o = {}) => { const l = this.pl.grid.add({ pos: new THREE.Vector3(x, y, z), color: new THREE.Color(c).multiplyScalar(i), range, room: o.room ?? -2, size: o.size ?? 0.12, ...(o.street && y > 4 && range > 13 ? { dir: new THREE.Vector3(0, -1, 0), inner: 0.75, outer: 0.05 } : {}) }); l.on = 0; (o.shop ? this.shops : this.street).push(l); } };
-    roads(C); promenade(C); furniture(C); signals(C); await progress('Raising the buildings'); city(C); this.group.add(this.mesher.build(M, { cast: m => !['road', 'pavers', 'sand', 'grass', 'promenade', 'tower', 'curb', 'dirt'].includes(m), layers: [3], proxy: true }));
-    await progress('Planting palms, placing street furniture'); await this.instances(); this.makeSea(); this.jetFountain();
+      lamp: (x, y, z, c, i, range, o = {}) => { const l = this.pl.grid.add({ pos: new THREE.Vector3(x, y, z), color: new THREE.Color(c as any).multiplyScalar(i), range, room: o.room ?? -2, size: o.size ?? 0.12, ...(o.street && y > 4 && range > 13 ? { dir: new THREE.Vector3(0, -1, 0), inner: 0.75, outer: 0.05 } : {}) }); l.on = 0; (o.shop ? this.shops : this.street).push(l); } };
+    roads(C); promenade(C); furniture(C); signals(C); await progress('Raising the buildings'); city(C); await progress('Switching on the neon'); await neonMaterials(M); M.plastic2 = Object.assign(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, vertexColors: true }), { name: 'plastic2' }); dress(C, C.sites, this); this.group.add(this.mesher.build(M, { cast: m => !['road', 'pavers', 'sand', 'grass', 'promenade', 'tower', 'curb', 'dirt', 'neon', 'ads', 'posters'].includes(m), layers: [3], proxy: true }));
+    await progress('Planting palms, placing street furniture'); await this.instances(); this.makeSea(); this.jetFountain(); this.neon = new NeonLife(this); await this.neon.load(this.as); this.neon.steam();
   }
   private extraMats(M: Record<string, THREE.Material>) {
-    M.sign = signAtlas(Glow.sign); M.rsign = roadSignAtlas(); M.glowlamp = glowMat(0xffd6a6, Glow.lamp, 26); M.glowcold = glowMat(0xf2f6ff, Glow.cold, 14); M.glowroom = glowMat(0xfff2de, Glow.room, 4.5); M.screen = glowMat(0x9fe0ff, Glow.screen, 0.9);
+    M.sign = signAtlas(Glow.sign); M.rsign = roadSignAtlas(); M.glowlamp = glowMat(0xbfe6ff, Glow.lamp, 16); M.glowcold = glowMat(0xf2f6ff, Glow.cold, 14); M.glowroom = glowMat(0xfff2de, Glow.room, 4.5); M.screen = glowMat(0x9fe0ff, Glow.screen, 0.9);
     M.siglens = hook(Object.assign(new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.25, vertexColors: true })), { key: 'sig', vertexPars: `attribute vec4 aA; varying vec4 vA; uniform float uSig[${JUNCTIONS.length * 4}]; varying float vOn;`, vertex: 'vA = aA; { int k = int(aA.x * 4.0 + aA.y + 0.5); float s = uSig[k]; vOn = abs(s - (2.0 - aA.z)) < 0.5 ? 1.0 : (aA.z > 1.5 && s > 1.5 ? 1.0 : 0.0); if (aA.z < 0.5) vOn = s < 0.5 ? 1.0 : 0.0; else if (aA.z < 1.5) vOn = abs(s - 1.0) < 0.5 ? 1.0 : 0.0; else vOn = s > 1.5 ? 1.0 : 0.0; }', pars: 'varying vec4 vA; varying float vOn;', surface: 'vec3 lc = vA.z < 0.5 ? vec3(1.0, 0.04, 0.02) : vA.z < 1.5 ? vec3(1.0, 0.45, 0.03) : vec3(0.05, 1.0, 0.45); diffuseColor.rgb = lc * 0.10; totalEmissiveRadiance += lc * vOn * mix(9.0, 1.6, uNight);' }, SIG as any);
     const fab = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, vertexColors: true }); fab.name = 'fabric'; M.fabric = fab; const as = this.as; const t = (n: string, set: string, size: number, o: any = {}) => { const { tint, ...oo } = o; const m = as.pbr(set, size, { vertexColors: true, color: new THREE.Color(1.275, 1.275, 1.275), ...oo }); if (tint) m.color.multiply(new THREE.Color(...(tint as [number, number, number]))); return M[n] = m; };
     t('whitestone', 'limestone', 3.2, { tint: [1.55, 1.6, 1.66], nrm: 0.7, defs: { MACRO: '0.14' } }); t('tilesw', 'marble', 2.4, { roughness: 0.55 }); t('ceil', 'plaster', 3, { nrm: 0.3 }); t('wallpaint', 'wallpaint', 2.6);

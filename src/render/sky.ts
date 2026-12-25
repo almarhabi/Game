@@ -80,7 +80,7 @@ void main(){
     vec3 hz = normalize(vec3(d.x, 0.006, d.z)); vec3 T; vec3 L = scatter(org, hz, 1e9, 10, T);
     o = vec4(mix(L, uGroundC, smoothstep(0.0, 0.05, -d.y)), 0.0); return; }
   vec3 T; vec3 L = scatter(org, d, 1e9, 20, T);
-  L += vec3(0.80, 0.62, 0.50) * uCityGlow * exp(-d.y * 5.0) + vec3(0.25, 0.42, 0.9) * uNightB;
+  L += mix(vec3(0.95, 0.16, 0.62), vec3(0.10, 0.52, 0.95), smoothstep(-0.5, 0.7, d.x * 0.6 + d.z * 0.5)) * uCityGlow * 1.5 * exp(-d.y * 4.2) + vec3(0.25, 0.42, 0.9) * uNightB;
   float trans = 1.0;
   float hw = textureLod(uNoise2, d.xz / (d.y + 0.12) * vec2(0.05, 0.16) + uWindOff * 0.0012, 0.0).r; float hw2 = textureLod(uNoise2, d.xz / (d.y + 0.12) * vec2(0.21, 0.45) + 0.3, 0.0).g;
   float cir = smoothstep(0.52, 0.95, hw * 0.7 + hw2 * 0.3) * uHigh * smoothstep(0.02, 0.25, d.y);
@@ -92,7 +92,7 @@ void main(){
       t1 = min(t1, t0 + 14.0); int N = uSteps; float dt = (t1 - t0) / float(N);
       float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
       float mu = dot(d, uSun); float ph = mix(hg(mu, 0.8), hg(mu, -0.25), 0.32) * 1.3; float mum = dot(d, uMoon);
-      vec3 sunT = transmit(vec3(0.0, RG + 2.5, 0.0), uSun) * uSunE; vec3 TT; vec3 amb = scatter(vec3(0.0, RG + 3.0, 0.0), normalize(vec3(-uSun.x * 0.3, 1.0, -uSun.z * 0.3)), 1e9, 6, TT) * 1.15 + uSunE * 0.012 * smoothstep(-0.1, 0.4, uSun.y) + vec3(1.0, 0.7, 0.45) * uCityGlow * 0.55;
+      vec3 sunT = transmit(vec3(0.0, RG + 2.5, 0.0), uSun) * uSunE; vec3 TT; vec3 amb = scatter(vec3(0.0, RG + 3.0, 0.0), normalize(vec3(-uSun.x * 0.3, 1.0, -uSun.z * 0.3)), 1e9, 6, TT) * 1.15 + uSunE * 0.012 * smoothstep(-0.1, 0.4, uSun.y) + vec3(0.75, 0.32, 0.85) * uCityGlow * 0.8;
       vec3 S = vec3(0.0); float tr = 1.0; float tA = 0.0, tW = 0.0;
       for (int i = 0; i < N; i++) {
         float t = t0 + (float(i) + j) * dt; vec3 p = org + d * t; float de = cden(p, true);
