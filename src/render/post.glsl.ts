@@ -1,3 +1,4 @@
+import { GLSL_CITY } from './citygi';
 import { GLSL_COMMON, GLSL_FOG, GLSL_INDIRECT, GLSL_PROBE } from './glsl';
 
 export const REC = /* glsl */`
@@ -72,14 +73,14 @@ void main(){ float uExp = max(textureLod(tExpo, vec2(0.5), 0.0).r, 0.012); vec4 
   for (int i = 0; i < 8; i++) { float a = float(i) * 2.399963 + rot; vec2 q = vUv + vec2(cos(a), sin(a)) * sqrt(float(i) + 1.0) * 0.6 * r * uTexel; vec4 g = textureLod(tHalf, q, 0.0); float k = step(abs(g.x - h.x), 0.05 * h.x) * exp(-dot(g.yz - h.yz, g.yz - h.yz) * 60.0); vec4 t = textureLod(tIn, q, 0.0); k *= 1.0 / (1.0 + max(t.r, max(t.g, t.b)) * uExp); s += t * k; w += k; } o = s / w; }`;
 
 /** Ray-marched participating media: sun shafts through the cascades + glow around lamps. */
-export const VOL_FRAG = H + `uniform sampler2D tHalf;\n` + GLSL_COMMON + REC + /* glsl */`
+export const VOL_FRAG = H + `uniform sampler2D tHalf;\n` + GLSL_COMMON + REC + GLSL_CITY + /* glsl */`
 uniform int uVolSteps; uniform float uMie, uRoomDust; uniform vec3 uAmbFog;
 float hgp(float m, float g){ float k = 1.0 + g * g - 2.0 * g * m; return (1.0 - g * g) / (12.566 * k * sqrt(k)); }
 void main(){ float z = min(textureLod(tHalf, vUv, 0.0).x, 1e4); vec3 vp = viewPosZ(vUv, 1.0); vec3 rd = (uViewInv * vec4(vp, 0.0)).xyz; float len = length(rd); rd /= len; float D = min(z * len, 140.0);
   vec3 L = vec3(0.0); float T = 1.0; float prev = 0.0; float j = ign(gl_FragCoord.xy); int cv = volumeAt(uCamPos); float mu = dot(rd, uSunDir); float ph = mix(hgp(mu, 0.72), hgp(mu, -0.1), 0.35);
   for (int i = 0; i < uVolSteps; i++) { float a = (float(i) + 1.0) / float(uVolSteps); float x1 = a * a * D; float dt = x1 - prev; float x = prev + dt * j; prev = x1; vec3 p = uCamPos + rd * x;
     int v = volumeAt(p); float den = v >= 0 ? uRoomDust : uMie * exp(-max(p.y, 0.0) * 0.045); float e = den;
-    vec3 S = uSunColor * sunShadow1(p) * ph + (v >= 0 ? vec3(0.0) : uAmbFog);
+    vec3 S = uSunColor * sunShadow1(p) * ph + (v >= 0 ? vec3(0.0) : uAmbFog + cityHaze(p) * 0.05);
     ivec2 cell; int id; if (gridCell(p, cell)) for (int k = 0; k < 4; k++) { if (!gridLight(cell, k, id)) break; vec3 Lw; vec3 c = evalLight(id, p, v, Lw); S += c * hgp(dot(rd, Lw), 0.45) * 1.2; }
     float st = exp(-e * dt); L += T * S * (1.0 - st); T *= st; }
   o = vec4(L, T); }`;
@@ -157,5 +158,5 @@ void main(){ float E = textureLod(tE, vec2(0.5), 0.0).r; vec2 q = vUv - 0.5; vec
   vec3 c = lin(vUv); if (uCA > 0.0) { c.r = lin(vUv - ca).r; c.b = lin(vUv + ca).b; }
   if (uSharp > 0.0) { vec3 n = lin(vUv + vec2(0, uTexel.y)), s = lin(vUv - vec2(0, uTexel.y)), e = lin(vUv + vec2(uTexel.x, 0)), w = lin(vUv - vec2(uTexel.x, 0)); vec3 k = 1.0 / (1.0 + c * E); vec3 mn = min(c, min(min(n, s), min(e, w))) * E, mx = max(c, max(max(n, s), max(e, w))) * E; mn = mn / (1.0 + mn); mx = mx / (1.0 + mx); vec3 a = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 1e-4), 0.0, 1.0)); vec3 wt = a * -uSharp * 0.2; c = max((c + (n + s + e + w) * wt) / (1.0 + 4.0 * wt), 0.0); }
   c *= E; vec3 b = textureLod(tBloom, vUv, 0.0).rgb; c = mix(c, b * mix(vec3(1.0), vec3(1.10, 0.97, 0.98), uNeo), uBloom); { vec3 k = textureLod(tStreak, vUv, 0.0).rgb; float kl = dot(k, vec3(0.3, 0.5, 0.2)); c += mix(k, kl * vec3(0.35, 0.75, 1.5), 0.45) * 0.16 * uNeo; } c *= 1.0 - uVig * dot(q, q) * 1.1; c *= uTint;
-  vec3 v = agx(c); float l = dot(v, vec3(0.2126, 0.7152, 0.0722)); v = pow(max(v, 0.0), vec3(uContrast)); v = l + uSat * (v - l); v = agxOut(v); v = mix(v, v * v * (3.0 - 2.0 * clamp(v, 0.0, 1.0)), 0.42 * uNeo); { float l2 = dot(v, vec3(0.2126, 0.7152, 0.0722)); vec3 sh = vec3(-0.012, 0.010, 0.030), hi = vec3(0.028, -0.012, 0.022); v += uNeo * (sh * (1.0 - smoothstep(0.0, 0.42, l2)) * smoothstep(0.0, 0.06, l2) + hi * smoothstep(0.35, 0.9, l2) * (1.0 - smoothstep(0.92, 1.0, l2))); float mx = max(v.r, max(v.g, v.b)), mn = min(v.r, min(v.g, v.b)); v = mix(vec3(l2), v, 1.0 + uNeo * 0.30 * (1.0 - (mx - mn))); } v = clamp(v, 0.0, 1.0);
+  vec3 v = agx(c); float l = dot(v, vec3(0.2126, 0.7152, 0.0722)); v = pow(max(v, 0.0), vec3(uContrast)); v = l + uSat * (v - l); v = agxOut(v); v = mix(v, v * v * (3.0 - 2.0 * clamp(v, 0.0, 1.0)), 0.36 * uNeo); { float l2 = dot(v, vec3(0.2126, 0.7152, 0.0722)); vec3 sh = vec3(-0.012, 0.010, 0.030), hi = vec3(0.028, -0.012, 0.022); v += uNeo * (sh * (1.0 - smoothstep(0.0, 0.42, l2)) * smoothstep(0.0, 0.06, l2) + hi * smoothstep(0.35, 0.9, l2) * (1.0 - smoothstep(0.92, 1.0, l2))); float mx = max(v.r, max(v.g, v.b)), mn = min(v.r, min(v.g, v.b)); v = mix(vec3(l2), v, 1.0 + uNeo * 0.30 * (1.0 - (mx - mn))); } v = clamp(v, 0.0, 1.0);
   float g = hash(gl_FragCoord.xy + fract(uTime) * 517.0) - 0.5; v += g * uGrain * (1.0 - 0.6 * l) + (hash(gl_FragCoord.yx + 7.0) - 0.5) / 255.0; o = vec4(v * uFade, 1.0); }`;

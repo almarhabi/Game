@@ -7,14 +7,14 @@ export class Lamp {
   constructor(o: LampOpts) { this.pos = o.pos.clone(); this.color = o.color.clone(); this.dir = (o.dir ?? new THREE.Vector3(0, -1, 0)).clone(); this.range = o.range; this.inner = o.inner ?? -1.0; this.outer = o.outer ?? -2.0; this.room = o.room ?? -1; this.size = o.size ?? 0.05; this.headlamp = !!o.headlamp; this.dynamic = !!o.dynamic; }
 }
 
-/** World-space XZ light grid: each 4 m cell stores up to 8 lights, so a night street with 200 lamps costs a handful per pixel. */
+/** World-space XZ light grid: each 4 m cell stores up to 12 lights, so a night street with 200 lamps costs a handful per pixel. */
 export class LightGrid {
   static MAX = 255; static N = 96; static CELL = 4;
-  lamps: Lamp[] = []; private data = new Float32Array(LightGrid.MAX * 16); private grid = new Uint8Array(LightGrid.N * LightGrid.N * 8); private cnt = new Uint8Array(LightGrid.N * LightGrid.N);
+  lamps: Lamp[] = []; private data = new Float32Array(LightGrid.MAX * 16); private grid = new Uint8Array(LightGrid.N * LightGrid.N * 12); private cnt = new Uint8Array(LightGrid.N * LightGrid.N);
   tex: THREE.DataTexture; gtex: THREE.DataTexture; active = 0;
   constructor() {
     this.tex = new THREE.DataTexture(this.data, 4, LightGrid.MAX, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true;
-    this.gtex = new THREE.DataTexture(this.grid, LightGrid.N * 2, LightGrid.N, THREE.RGBAIntegerFormat, THREE.UnsignedByteType); this.gtex.internalFormat = 'RGBA8UI'; this.gtex.needsUpdate = true;
+    this.gtex = new THREE.DataTexture(this.grid, LightGrid.N * 3, LightGrid.N, THREE.RGBAIntegerFormat, THREE.UnsignedByteType); this.gtex.internalFormat = 'RGBA8UI'; this.gtex.needsUpdate = true;
     G.uLightTex.value = this.tex; G.uGridTex.value = this.gtex; G.uGridInfo.value.set(0, 0, LightGrid.CELL, LightGrid.N);
   }
   add(o: LampOpts) { const l = new Lamp(o); this.lamps.push(l); return l; }
@@ -33,7 +33,7 @@ export class LightGrid {
       const x0 = Math.max(0, Math.floor((cx - r - ox) / S)), x1 = Math.min(N - 1, Math.floor((cx + r - ox) / S)), z0 = Math.max(0, Math.floor((cz - r - oz) / S)), z1 = Math.min(N - 1, Math.floor((cz + r - oz) / S));
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
         const wx = ox + (x + 0.5) * S - cx, wz = oz + (z + 0.5) * S - cz; if (wx * wx + wz * wz > (r + S * 0.75) ** 2) continue;
-        const c = z * N + x, k = this.cnt[c]; if (k >= 8) continue; this.grid[z * N * 8 + x * 8 + k] = i + 1; this.cnt[c] = k + 1; }
+        const c = z * N + x, k = this.cnt[c]; if (k >= 12) continue; this.grid[z * N * 12 + x * 12 + k] = i + 1; this.cnt[c] = k + 1; }
     }
     this.tex.needsUpdate = true; this.gtex.needsUpdate = true;
   }

@@ -161,7 +161,7 @@ vec3 geometryClearcoatNormal = vec3( 0.0 );
   }
   {
     ivec2 cell; int id;
-    if (gridCell(wpos, cell)) for (int k = 0; k < 8; k++) {
+    if (gridCell(wpos, cell)) for (int k = 0; k < 12; k++) {
       if (!gridLight(cell, k, id)) break;
       vec3 Lw; vec3 col = evalLight(id, wpos, rVol, Lw);
       if (max(col.r, max(col.g, col.b)) < 1e-6) continue;

@@ -1,3 +1,4 @@
+import { GLSL_CITY } from './citygi';
 import { CASCADES, MAX_VOLUMES } from './globals';
 
 /** Declarations + helpers for direct lighting. Included in every lit fragment shader and in the volumetric/RT passes. */
@@ -81,7 +82,7 @@ int volumeAt(vec3 p){
 }
 /** Fetches the k-th light affecting p. Returns false when the list ends. */
 bool gridLight(ivec2 cell, int k, out int id){
-  uvec4 t = texelFetch(uGridTex, ivec2(cell.x * 2 + (k >> 2), cell.y), 0);
+  uvec4 t = texelFetch(uGridTex, ivec2(cell.x * 3 + (k >> 2), cell.y), 0);
   int j = k & 3; uint v = j == 0 ? t.x : j == 1 ? t.y : j == 2 ? t.z : t.w;
   id = int(v) - 1; return v > 0u;
 }
@@ -121,7 +122,7 @@ vec3 volIrradiance(int v, vec3 p, vec3 n){
 `;
 
 /** Indirect light: sky + visibility volume + interior probes. Used by the deferred pass and by forward transparents. */
-export const GLSL_INDIRECT = /* glsl */`
+export const GLSL_INDIRECT = GLSL_CITY + /* glsl */`
 uniform samplerCube uEnvSky; uniform samplerCube uEnvRoom; uniform vec2 uEnvLod; uniform vec3 uRoomPos; uniform int uRoomVol; uniform float uEnvScale;
 uniform highp sampler3D uVisTex; uniform vec3 uVisMin; uniform vec3 uVisSize;
 vec3 envSky(vec3 d, float r){ return textureLod(uEnvSky, d, uEnvLod.x * r * (2.0 - r)).rgb * uEnvScale; }
@@ -137,7 +138,7 @@ vec3 indirectIrradiance(vec3 p, vec3 n, int vol){
   if (vol >= 0) return volIrradiance(vol, p, n);
   float v = skyVisN(skyVis(p + n * 1.2), n);
   vec3 sky = envSky(n, 1.0) * PI;
-  return sky * v + uGroundBounce * (1.0 - v) * (0.55 + 0.45 * clamp(-n.y + 0.5, 0.0, 1.0));
+  return sky * v + uGroundBounce * (1.0 - v) * (0.55 + 0.45 * clamp(-n.y + 0.5, 0.0, 1.0)) + cityLight(p + n * 1.6, n);
 }
 vec3 indirectRadiance(vec3 p, vec3 r, float rough, int vol){
   if (vol >= 0) {
