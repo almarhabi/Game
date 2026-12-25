@@ -24,6 +24,8 @@ export function carKit(body: { g: THREE.BufferGeometry; n: string }[], wheels: T
   const bolt = (p: V3, n: V3, r = 0.009) => { const t = M.tint; M.tint = [0.75, 0.75, 0.78]; M.tube(D(), p, add(p, n, 0.006), r, r * 0.85, 6); M.tint = t; };
   const lin = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n); const r = rng(kind.length * 77 + kind.charCodeAt(4)); void r;
   const hw = bb.max.x, zf = bb.min.z, zr = bb.max.z, gl = box(/^glass$/), hl = box(/^headlight$/), tl = box(/^tail$/); const wF = Math.min(wheels[0].z, wheels[2].z), wR = Math.max(wheels[0].z, wheels[2].z); const top = (x: number, z: number) => hit([x, 4, z], [0, -1, 0]); const T3k: V3 = [0.22, 0.22, 0.235];
+  // what stands behind the spokes: brake disc, drum, caliper, half shaft, damper
+  for (const w of wheels) { const s = Math.sign(w.x) || 1, x = w.x; M.tint = [0.07, 0.07, 0.075]; M.tube(D(), [x - s * 0.13, w.y, w.z], [x - s * 0.05, w.y, w.z], wr * 0.66, wr * 0.66, 22); M.tint = [0.5, 0.5, 0.52]; M.tube(D(), [x - s * 0.055, w.y, w.z], [x - s * 0.03, w.y, w.z], wr * 0.5, wr * 0.5, 22); M.tint = [0.12, 0.12, 0.13]; M.tube(D(), [x - s * 0.13, w.y, w.z], [x * 0.25, w.y + 0.02, w.z], 0.035, 0.035, 8); M.tube(D(), [x - s * 0.17, w.y - 0.05, w.z + 0.05], [x - s * 0.24, w.y + 0.42, w.z + 0.05], 0.045, 0.045, 8); }
   // sill height: the lowest line where the flank is still near full width
   let sill = 0.24; for (let y = 0.16; y < 0.5; y += 0.02) { const h = hit([3, y, (wF + wR) / 2], [-1, 0, 0]); if (h && h.p[0] > hw * 0.72) { sill = y; break; } }
   for (const s of [-1, 1]) {

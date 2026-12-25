@@ -2,7 +2,7 @@ import type { Act, Spot, Stop } from '../sim/crowd';
 import type { ClipName, TaskName } from '../game/people';
 import type { HeldName } from '../game/held';
 import type { Ctx } from './buildings';
-import { BLOCKS, PROM, SIDEWALK as Y, type Block } from './layout';
+import { BAYS, BLOCKS, PROM, SIDEWALK as Y, type Block } from './layout';
 import { rng } from './mesher';
 import { FUEL, MOSQUE, SHOWROOM } from './places';
 import type { SouqLife } from './souq';
@@ -135,6 +135,9 @@ export function scenes(C: Ctx, boxes: number[][], insts: Map<string, { m: { elem
   { const by = new Map<number, typeof souq.seats>(); for (const s of souq.seats) { let l = by.get(s.table); if (!l) by.set(s.table, l = []); l.push(s); } for (const [k, l] of by) for (const s of l) if (some(0.78)) { const q = r(); acts.push({ look: q < 0.55 ? [...ROBES, 'elder'] : q < 0.8 ? WOMEN : YOUTH, p: [s.x, Y, s.z], ry: s.ry, clip: some(0.5) ? 'sit' : 'sit2', chat: 20000 + Math.abs(k), h: [16, 26], rain: 0.5, at: s.at, ...(q < 0.3 ? { items: [['tea']] as Item[], task: 'sip' as TaskName } : {}) }); } }
 
   /* ---------- back yards ---------- */
+  // rows of parking bays against both sides, with worn lines, wheel stops and oil under where the engines stand
+  BAYS.length = 0; for (const b of BLOCKS) { if (b.i === 2 && b.j === 2) continue; const zc = (b.z0 + b.z1) / 2; for (const s of [-1, 1]) for (let x = b.x0 + 13; x < b.x1 - 13; x += 2.75) { let z = 0; for (let k = 10.5; k > 4.4; k -= 0.7) if (clear(x, zc + s * k, 2.55) && clear(x, zc + s * (k - 2), 1.3)) { z = zc + s * k; break; } if (!z || Math.abs(z - zc) < 5) continue; const Yy = Y + 0.004; M.frame(0, 0, 0, 0); for (const e of [-1.375, 1.375]) { const w = 0.62 + r() * 0.2; M.tint = [w, w, w * 0.96]; M.quad('white', [x + e - 0.05, Yy, z + 2.4], [x + e + 0.05, Yy, z + 2.4], [x + e + 0.05, Yy, z - 2.4], [x + e - 0.05, Yy, z - 2.4]); } M.tint = [0.75, 0.74, 0.7]; M.box('concrete', x - 0.8, Y, z + s * 1.95 - 0.07, x + 0.8, Y + 0.1, z + s * 1.95 + 0.07, 'y'); if (r() < 0.62) { BAYS.push({ x, z: z - s * 0.1, yaw: (s > 0 ? P : 0) + (r() < 0.3 ? P : 0) + (r() - 0.5) * 0.06 }); put([x - 1.0, 0, z - 2.3, x + 1.0, 1.5, z + 2.3]); } } }
+  M.tint = [1, 1, 1];
   for (const b of BLOCKS) { if (b.i === 2 && b.j === 2) continue; const zc = (b.z0 + b.z1) / 2; for (let x = b.x0 + 8; x < b.x1 - 8; x += 5.5 + r() * 3) { const z = zc + (r() - 0.5) * 9, t = new Set(x, z, r() < 0.5 ? 0 : P); const room = [2.6, 2.0, 1.4, 0.9].find(R => clear(x, z, R)) ?? 0; if (!room) continue; const q = r();
       if (room >= 2.6 && q < 0.16) { t.p('covered_car', 0, 0, 0, r() < 0.5 ? P / 2 : 0.05).b(0, 0, 4.2, 1.8, 1.3); t.p('trashbag', 2.3, 0.9, 0, 1); }
       else if (room >= 2.6 && q < 0.30) { const w: V2[] = [[-2.3, -1.6], [2.2, -1.8], [2.0, 1.9], [-2.1, 1.8]]; if (games.length < 12) { games.push({ x, z, who: w, h: [15.5, 24] }); w.forEach(([a, c], i) => acts.push({ game: games.length - 1, look: i === 1 ? 'girl' : 'boy', p: [x + a, Y, z + c], ry: Math.atan2(-a, -c), clip: 'idle', h: [15.5, 24], rain: 0 })); } }

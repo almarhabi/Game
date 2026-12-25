@@ -10,5 +10,7 @@ export const SIDEWALK = 0.15; // kerb height
 export interface Block { x0: number; x1: number; z0: number; z1: number; i: number; j: number }
 export const BLOCKS: Block[] = [];
 for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) { const l = NS[i], r = NS[i + 1], t = EW[j], b = EW[j + 1]; BLOCKS.push({ x0: l.c + l.hw, x1: r.c - r.hw, z0: t.c + t.hw, z1: b.c - b.hw, i, j }); }
+/** Parking bays behind the buildings, filled in while the city is laid out. */
+export const BAYS: { x: number; z: number; yaw: number }[] = [];
 export const SEA_X = -190, PROM = { x0: -184, x1: -166 };
 export const BOUNDS = { x0: -183, x1: 190, z0: -196, z1: 196 };
