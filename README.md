@@ -1,1 +1,51 @@
-# Game
+# Neo Jeddah
+
+A first-person life simulator in a rain-soaked, neon-lit future Jeddah. It runs in the browser on WebGL 2.
+
+You start with a small flat, an old car and SAR 850. Take delivery, taxi and street-race jobs, look after yourself, buy better cars, and explore the city, its night souq and the corniche.
+
+## Play it
+
+```bash
+npm install
+npm run dev        # then open http://localhost:5173
+```
+
+For a production copy, run `npm run build` and then `npm run preview`. The `dist` folder is a static site that works from any web server and any sub-path.
+
+You need a desktop browser with WebGL 2 and a dedicated graphics card for High and above. The first load is about 130 MB.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| W A S D | Walk, or drive and steer |
+| Shift / Space / C | Run / jump or handbrake / crouch or change car camera |
+| E | Interact, enter or leave the car |
+| Tab, M | Phone, map |
+| L, H, R, Z X, G | Headlights, horn, radio, indicators, recover an overturned car |
+
+Gamepads and touch screens work too.
+
+## Graphics
+
+| Preset | What it adds |
+| --- | --- |
+| Low, Medium | Baked city light, light probes, then screen-space occlusion and reflections |
+| High | Shadow maps for the 16 lamps that matter most around you, light shafts in haze and rain |
+| Ultra, Cinematic | Contact-hardening shadows, denser volumetrics, supersampling |
+| Extreme | Rays traced through a bounding volume hierarchy of the city: reflections, indirect light and sun shadows |
+
+**About ray tracing.** Browsers do not give web pages access to RTX or DXR ray-tracing hardware. Extreme therefore traces its rays in an ordinary shader. The rays are real, but it is much slower than hardware ray tracing in a native game. Every other preset is rasterised. The rooms behind windows were path traced offline in Blender Cycles and are shown with depth in real time.
+
+## Code map
+
+| Folder | Contents |
+| --- | --- |
+| `src/render` | Deferred pipeline, sky, lamps, shadows, reflections, volumetrics, ray tracer |
+| `src/world` | City, buildings, shops, souq, apartment, materials |
+| `src/sim` | Vehicle physics, traffic, pedestrians, walking |
+| `src/game`, `src/ui`, `src/audio` | Jobs, economy, saves, weather, interface, synthesised sound |
+| `tools` | Offline asset pipeline |
+
+Asset sources and licences are in [docs/CREDITS.md](docs/CREDITS.md).

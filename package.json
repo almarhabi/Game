@@ -1,10 +1,12 @@
 {
-  "name": "game",
+  "name": "neo-jeddah",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "First-person cyberpunk life simulator set in Jeddah, for the browser",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
   },
   "repository": {
     "type": "git",
@@ -35,5 +37,6 @@
     "sharp": "^0.35.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
-  }
+  },
+  "private": true
 }
