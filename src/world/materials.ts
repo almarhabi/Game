@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Assets } from '../core/assets';
+import { lawnHook } from './surface';
 import { forward, hook } from '../render/patch';
 import { glassHook } from '../render/glass';
 import { windowMaterial } from './windows';
@@ -16,7 +17,7 @@ export function cityMaterials(as: Assets): Record<string, THREE.Material> {
   const flat = (n: string, c: number, rough: number, metal = 0, d: any = {}) => { const m = new THREE.MeshStandardMaterial({ color: C(c), roughness: rough, metalness: metal, vertexColors: true }); m.defines = { ...m.defines, ...d }; m.name = n; M[n] = m; return m; };
   loadSurfaces(as); const W = wallHook('stone'), mac = { MACRO: '0.12' }; const wall = (m: WallMode) => ({ h: wallHook(m), u: SurfU });
   tex('road', 'asphalt', 3.2, { h: roadHook, u: SurfU, defs: { PUDDLE: '' }, color: 0x86847f }); tex('pavers', 'pavers', 2.2, { h: paveHook, u: SurfU, defs: { PUDDLE: '' }, color: 0xd8d0c4 }); tex('promenade', 'promenade', 2.6, { defs: { MACRO: '0.22', PUDDLE: '' } }); tex('granite', 'granite', 1.6, { defs: { MACRO: '0.2', PUDDLE: '' } });
-  tex('curb', 'concrete', 1.5, { h: curbHook, defs: mac }); tex('concrete', 'concrete', 2.4, { ...wall('conc'), defs: mac }); tex('roof', 'roof', 3, { defs: { MACRO: '0.4', PUDDLE: '' } }); tex('sand', 'sand', 2.6, { defs: { MACRO: '0.3' } }); tex('dirt', 'dirt', 2, { defs: { MACRO: '0.3' } }); tex('grass', 'grass', 2.2, { defs: { MACRO: '0.35' }, color: 0xaab487 }); tex('wetsand', 'wetsand', 2.5, { defs: { MACRO: '0.3' } });
+  tex('curb', 'concrete', 1.5, { h: curbHook, defs: mac }); tex('concrete', 'concrete', 2.4, { ...wall('conc'), defs: mac }); tex('roof', 'roof', 3, { defs: { MACRO: '0.4', PUDDLE: '' } }); tex('sand', 'sand', 2.6, { defs: { MACRO: '0.3' } }); tex('dirt', 'dirt', 2, { defs: { MACRO: '0.3' } }); tex('grass', 'grass', 2.2, { h: lawnHook, defs: { MACRO: '0.35' }, color: 0xaab487 }); tex('wetsand', 'wetsand', 2.5, { defs: { MACRO: '0.3' } });
   tex('render', 'render_beige', 2.4, { ...wall('paint'), defs: mac }); tex('plaster', 'plaster', 2.6, { ...wall('paint'), defs: mac }); tex('stucco', 'stucco', 2.2, { ...wall('paint'), defs: mac }); tex('limestone', 'limestone', 2.0, { h: W, defs: mac }); tex('travertine', 'travertine', 1.8, { h: W, defs: { MACRO: '0.16' } }); tex('blocks', 'blocks', 2.0, { h: W, defs: mac }); tex('marblew', 'marble_white', 2.4, { h: W, defs: { MACRO: '0.1' } }); tex('marbleb', 'marble_black', 2.0, { defs: { MACRO: '0.1' } }); tex('shutter', 'shutter', 1.6, { h: W });
   tex('wood', 'walnut', 1.2, {}); tex('oak', 'oak', 1.2, {}); tex('brushed', 'brushed', 0.8, {});
   tex('roshan', 'walnut', 1.0, { color: 0xb08a66, h: { key: 'roshan', surface: `{ vec2 g = abs(normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz).x) > 0.5 ? wpos.zy : wpos.xy; vec2 c = fract(g / 0.09) - 0.5; float a = max(abs(c.x + c.y), abs(c.x - c.y)); float hole = smoothstep(0.30, 0.24, a); float solid = step(0.79, vColor.g) ; hole *= 1.0 - solid; diffuseColor.rgb *= 1.0 - hole * 0.94; roughnessFactor = mix(roughnessFactor, 1.0, hole); }` } });

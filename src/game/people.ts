@@ -62,7 +62,7 @@ export class Person {
     const mk = (S: 'R' | 'L'): Arm => { const g = (n: string) => B[`Bip01_${S}_${n}`]; const p = (o: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld); const up = g('UpperArm'), fore = g('Forearm'), hand = g('Hand'); return { up, fore, hand, thumb: g('Finger01') ?? hand, mid: g('Finger21') ?? hand, l1: p(up).distanceTo(p(fore)), l2: p(fore).distanceTo(p(hand)), s: S === 'L' ? 1 : -1 }; }; if (B.Bip01_R_UpperArm && B.Bip01_L_UpperArm) this.arms = { R: mk('R'), L: mk('L') };
     this.root.scale.setScalar(this.kid ? 0.92 + seed * 0.14 : 0.965 + seed * 0.07);
   }
-  private action(n: ClipName) { let a = this.acts.get(n); if (a) return a; const c = clips![this.sex + '_' + n] ?? clips!['m_' + n] ?? clips![this.sex + '_idle']; a = this.mixer.clipAction(c); const once = n === 'sitdown' || n === 'standup'; if (once) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } else { a.setLoop(GAITS.m[n] ? THREE.LoopRepeat : THREE.LoopPingPong, Infinity); a.time = this.sd * c.duration; } this.acts.set(n, a); return a; }
+  private action(n: ClipName) { let a = this.acts.get(n); if (a) return a; let c = clips![this.sex + '_' + n] ?? clips!['m_' + n] ?? clips![this.sex + '_idle']; if (this.kid) c = small(c, /^(sit|table)/.test(n) ? 0.93 : (this.body.getObjectByName('Bip01')?.userData.h ?? 0.72) / 0.895); a = this.mixer.clipAction(c); const once = n === 'sitdown' || n === 'standup'; if (once) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } else { a.setLoop(GAITS.m[n] ? THREE.LoopRepeat : THREE.LoopPingPong, Infinity); a.time = this.sd * c.duration; } this.acts.set(n, a); return a; }
   /** 'walk' plays whichever gait this person has. */
   play(n: ClipName, fade = 0.3) { if (n === 'walk') n = this.gait; if (this.cur === n) return; const b = this.action(n), a = this.cur ? this.action(this.cur) : null; if (n === 'sitdown' || n === 'standup') b.reset(); b.enabled = true; b.setEffectiveWeight(1); b.play(); if (a) a.crossFadeTo(b, fade, false); this.cur = n; }
   speed(v: number) { this.action(this.gait).timeScale = v / (GAITS[this.sex][this.gait] ?? 1.1); }
@@ -88,14 +88,15 @@ export class Person {
   private twist(b: THREE.Object3D, d: THREE.Quaternion) { b.parent!.getWorldQuaternion(_r); b.getWorldQuaternion(_s); b.quaternion.copy(_r.invert().multiply(_q.copy(d).multiply(_s))); b.updateWorldMatrix(false, true); }
   /** Two-bone reach: puts the wrist at a point given in the person's own frame. w blends from the captured pose. */
   private reach(A: Arm, x: number, y: number, z: number, w = 1, out = 0.55, world?: THREE.Vector3) {
-    const S = _a.setFromMatrixPosition(A.up.matrixWorld), H = _b.setFromMatrixPosition(A.hand.matrixWorld), T = _c; if (world) T.copy(world); else this.root.localToWorld(T.set(x * this.k, y * this.k, z * this.k)); T.lerpVectors(H, T, w); const sc = this.root.scale.x, a = A.l1 * sc, b = A.l2 * sc;
+    const S = _a.setFromMatrixPosition(A.up.matrixWorld), H = _b.setFromMatrixPosition(A.hand.matrixWorld), T = _c; if (world) T.copy(world); else this.root.localToWorld(T.set(x * this.k, (y - this.low) * this.k, z * this.k)); T.lerpVectors(H, T, w); const sc = this.root.scale.x, a = A.l1 * sc, b = A.l2 * sc;
     const D = _d.copy(T).sub(S); let L = D.length(); D.divideScalar(L || 1); L = Math.min(L, (a + b) * 0.995); const ca = (a * a + L * L - b * b) / (2 * a * L), al = Math.acos(Math.min(1, Math.max(-1, ca))); const pole = _e.set(A.s * out, -0.8, -0.45).applyQuaternion(this.root.quaternion); pole.addScaledVector(D, -pole.dot(D)).normalize();
     const E = _f.copy(S).addScaledVector(D, Math.cos(al) * a).addScaledVector(pole, Math.sin(al) * a); const hx = S.x + D.x * L, hy = S.y + D.y * L, hz = S.z + D.z * L;
     const c0 = new THREE.Vector3().setFromMatrixPosition(A.fore.matrixWorld).sub(S).normalize(), c1 = E.clone().sub(S).normalize(); this.twist(A.up, new THREE.Quaternion().setFromUnitVectors(c0, c1)); const e = new THREE.Vector3().setFromMatrixPosition(A.fore.matrixWorld); c0.setFromMatrixPosition(A.hand.matrixWorld).sub(e).normalize(); c1.set(hx, hy, hz).sub(e).normalize(); this.twist(A.fore, new THREE.Quaternion().setFromUnitVectors(c0, c1));
   }
+  /** how far the hands come down while seated */ private low = 0;
   private grip(A: Arm, v: THREE.Vector3) { v.setFromMatrixPosition(A.thumb.matrixWorld); _d.setFromMatrixPosition(A.mid.matrixWorld); return this.root.worldToLocal(v.lerp(_d, 0.55)); }
   private post(d: number) {
-    const { R, L } = this.arms!; this.wt = this.task ? Math.min(1, this.wt + d * 2.6) : Math.max(0, this.wt - d * 3); const w = smooth(0, 1, this.wt), t = this.t + this.sd * 20, k = this.k; this.root.updateWorldMatrix(true, true); let pitch = 0, bend = 0; const put = (n: HeldName, x: number, y: number, z: number, f?: (o: THREE.Group) => void) => { const i = this.items.find(i => i.name === n); if (i) { i.o.position.set(x * k, y * k, z * k); f?.(i.o); } };
+    const { R, L } = this.arms!; this.wt = this.task ? Math.min(1, this.wt + d * 2.6) : Math.max(0, this.wt - d * 3); const w = smooth(0, 1, this.wt), t = this.t + this.sd * 20, k = this.k; this.low = this.task !== 'type' && /^(sit|table)/.test(this.cur) && !/down|up$/.test(this.cur) ? 0.40 : 0; this.root.updateWorldMatrix(true, true); let pitch = 0, bend = 0; const put = (n: HeldName, x: number, y: number, z: number, f?: (o: THREE.Group) => void) => { const i = this.items.find(i => i.name === n); if (i) { i.o.position.set(x * k, (y - this.low) * k, z * k); f?.(i.o); } };
     if (this.task === 'repair' || this.task === 'chop' || this.task === 'polish') { bend = this.task === 'repair' ? 0.62 : this.task === 'polish' ? 0.34 : 0.16; } this.bend += (bend - this.bend) * Math.min(1, d * 3); if (this.bend > 0.01 && this.spine) { _q.setFromAxisAngle(_e.set(1, 0, 0).applyQuaternion(this.root.quaternion), this.bend); this.twist(this.spine, _q.clone()); }
     if (this.wt > 0) switch (this.task) {
       case 'sweep': { const f = t * 2.7, bx = -0.05 + 0.34 * Math.sin(f), bz = 0.66 + 0.06 * Math.cos(f), top = _e.set(-0.04 + 0.05 * Math.sin(f), 1.46, 0.17), ax = top.x - bx, ay = top.y - 0.04, az = top.z - bz, l = Math.hypot(ax, ay, az), at = (s: number): [number, number, number] => [bx + ax / l * s, 0.04 + ay / l * s, bz + az / l * s]; const p = at(1.10), u = at(1.44); put('broom', p[0], p[1], p[2], o => { o.quaternion.setFromUnitVectors(UP, new THREE.Vector3(ax / l, ay / l, az / l)); }); this.reach(R, p[0] - 0.05, p[1] + 0.03, p[2] - 0.05, w); this.reach(L, u[0] + 0.05, u[1] + 0.02, u[2] - 0.05, w, 0.8); pitch = 0.42; break; }
@@ -105,7 +106,7 @@ export class Person {
       case 'push': { this.reach(R, -0.23, 0.99, 0.40, w, 0.7); this.reach(L, 0.23, 0.99, 0.40, w, 0.7); put('cart', 0, 0.955 / k, 0.46); break; }
       case 'text': { const y = 1.20 + 0.008 * Math.sin(t * 7); this.reach(R, -0.055, y, 0.25, w, 0.5); this.reach(L, 0.07, y - 0.035, 0.24, w, 0.5); pitch = 0.46; break; }
       case 'read': { this.reach(R, -0.16, 1.17, 0.29, w, 0.6); this.reach(L, 0.16, 1.17, 0.29, w, 0.6); pitch = 0.36; break; }
-      case 'eat': case 'sip': { const T = this.task === 'eat' ? 5.2 : 9, f = (t % T) / T, u = smooth(0.30, 0.42, f) * (1 - smooth(0.56, 0.70, f)); const seat = /^(sit|table)/.test(this.cur) ? 0.42 : 0; this.reach(R, -0.17 + 0.115 * u, (1.05 - seat) + (0.41 - 0.02) * u, 0.33 - 0.14 * u, w, 0.65); pitch = 0.16 * (1 - u); break; }
+      case 'eat': case 'sip': { const T = this.task === 'eat' ? 5.2 : 9, f = (t % T) / T, u = smooth(0.30, 0.42, f) * (1 - smooth(0.56, 0.70, f)); this.reach(R, -0.17 + 0.115 * u, 1.05 + 0.39 * u, 0.33 - 0.14 * u, w, 0.65); pitch = 0.16 * (1 - u); break; }
       case 'cook': { const f = t * 2.2; this.reach(R, -0.16 + 0.13 * Math.sin(f), 1.10 + 0.05 * Math.sin(f * 2.1), 0.34, w); this.reach(L, 0.22, 1.02, 0.30, w); put('spatula', -0.15 + 0.13 * Math.sin(f), 1.10 + 0.05 * Math.sin(f * 2.1), 0.42, o => o.rotation.set(0.45 + 0.2 * Math.sin(f * 2.1), 0.2 * Math.sin(f), 0)); pitch = 0.45; break; }
       case 'chop': { const f = Math.abs(Math.sin(t * 5.5)) * smooth(-0.2, 0.2, Math.sin(t * 0.7)); this.reach(R, -0.14 + 0.05 * Math.sin(t * 0.7), 1.00 + 0.07 * f, 0.36, w); this.reach(L, 0.12, 0.99, 0.38, w); pitch = 0.5; break; }
       case 'water': { const y = 0.32 * Math.sin(t * 0.45); this.reach(R, -0.16 - 0.1 * y, 1.04, 0.36, w); put('hose', -0.17 - 0.1 * y, 1.04, 0.43, o => o.rotation.set(0.1, y, 0)); pitch = 0.3; break; }
@@ -134,6 +135,8 @@ export class Person {
       else o.rotation.set(0, 0, 0); }
   }
 }
+/** The captured motion of an adult, with the hips brought down to a child's height. */
+const smallC = new Map<string, THREE.AnimationClip>(); const small = (c: THREE.AnimationClip, k: number) => { const id = c.name + k.toFixed(3); let o = smallC.get(id); if (o) return o; o = new THREE.AnimationClip(c.name, c.duration, c.tracks.map(t => { if (t.name !== 'Bip01.position') return t; const q = t.clone(); q.values = Float32Array.from(t.values as ArrayLike<number>, v => v * k); return q; })); smallC.set(id, o); return o; };
 const VARIANTS = 5; const looksM = new Map<string, THREE.Material>();
 /** Five colourways per outfit: cloth is recoloured, skin is left alone. The weave shows up close. */
 function outfit(m: THREE.MeshStandardMaterial, look: string, v: number): THREE.Material {
@@ -153,7 +156,7 @@ function lods(g: THREE.BufferGeometry) {
 const srcs = new Map<string, Promise<THREE.Object3D>>();
 export function personSource(as: Assets, look: string): Promise<THREE.Object3D> {
   let p = srcs.get(look); if (p) return p; p = Promise.all([as.model('p_' + look), loadClips(), MeshoptSimplifier.ready]).then(([g]) => {
-    g.scene.traverse((o: any) => { if (!o.isMesh) return; const m: THREE.MeshStandardMaterial = o.material; m.metalness = 0; m.userData.flagU = FLAG_DYNAMIC; if (/opacity/.test(m.name)) { m.alphaTest = 0.4; m.transparent = false; m.side = THREE.DoubleSide; m.roughness = 0.6; } if (m.map) m.map.anisotropy = 4; if (/head/.test(m.name)) m.roughness = 0.52; m.color.setScalar(0.92); });
+    g.scene.traverse((o: any) => { if (o.name === 'Bip02') { o.name = 'Bip01'; o.userData.h = o.position.y; } if (!o.isMesh) return; const m: THREE.MeshStandardMaterial = o.material; m.metalness = 0; m.userData.flagU = FLAG_DYNAMIC; if (/opacity/.test(m.name)) { m.alphaTest = 0.4; m.transparent = false; m.side = THREE.DoubleSide; m.roughness = 0.6; } if (m.map) m.map.anisotropy = 4; if (/head/.test(m.name)) m.roughness = 0.52; m.color.setScalar(0.92); });
     return g.scene; }); srcs.set(look, p); return p;
 }
 export async function makePerson(as: Assets, look: string, seed?: number) { return new Person(await personSource(as, look), look, seed); }

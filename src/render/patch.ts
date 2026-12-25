@@ -32,7 +32,7 @@ ${GLSL_PROBE}
 ${GLSL_INDIRECT}
 ${GLSL_FOG}
 #endif
-vec3 wpos, wnrm; float gH = -1.0, gPool = 0.0; /* relief of the ground 0..1 and how much water gathers there */ float matAO = 1.0; vec4 sunOut = vec4(0.0);
+vec3 wpos, wnrm; float gH = -1.0, gPool = 0.0; /* relief of the ground 0..1 and how much water gathers there */ float gLeaf = 1.0; /* 0 where foliage is wood */ float matAO = 1.0; vec4 sunOut = vec4(0.0);
 #endif
 `;
   C.clipping_planes_fragment += /* glsl */`
@@ -151,7 +151,7 @@ vec3 geometryClearcoatNormal = vec3( 0.0 );
       RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, sl );
       #ifdef FOLIAGE
         // thin-leaf transmission
-        float tr = clamp(-ndl, 0.0, 1.0) * 0.65 + 0.12;
+        float tr = (clamp(-ndl, 0.0, 1.0) * 0.65 + 0.12) * gLeaf;
         sl.directDiffuse += uSunColor * material.diffuseContribution * vec3(1.05, 1.15, 0.45) * tr * RECIPROCAL_PI;
       #endif
       vec3 sc = sl.directDiffuse + sl.directSpecular;

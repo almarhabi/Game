@@ -3,7 +3,7 @@ import { Mesher, pick, rng } from './mesher';
 import { SHOPS, signUV } from './signs';
 import { shopKind } from './windows';
 
-export interface Ctx { M: Mesher; box: (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => void; inst: (n: string, x: number, y: number, z: number, ry?: number, s?: number, rx?: number) => void; lamp: (x: number, y: number, z: number, c: number, i: number, range: number, o?: any) => void; sites: import('./neon').Site[]; shopsAt: { x: number; z: number; ox: number; oz: number; sign: number; w: number; shut: boolean }[] }
+export interface Ctx { lawns: import('./flora').Lawn[]; M: Mesher; box: (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => void; inst: (n: string, x: number, y: number, z: number, ry?: number, s?: number, rx?: number) => void; lamp: (x: number, y: number, z: number, c: number, i: number, range: number, o?: any) => void; sites: import('./neon').Site[]; shopsAt: { x: number; z: number; ox: number; oz: number; sign: number; w: number; shut: boolean }[] }
 type T3 = [number, number, number];
 /** soot, rust and cold concrete: the city has been through a lot */
 const GRIME: T3[] = [[0.62, 0.64, 0.68], [0.46, 0.5, 0.55], [0.7, 0.62, 0.54], [0.38, 0.42, 0.46], [0.78, 0.78, 0.8], [0.5, 0.42, 0.4], [0.42, 0.52, 0.52]];

@@ -11,7 +11,7 @@ CS, NS = 2048, 1024
 # name, kind (w wall, g ground), paint rule
 L = [('damaged_plaster', 'w', 'brick'), ('cracked_concrete_wall', 'w', 'crack'), ('worn_plaster_wall', 'w', 'worn'), ('peeling_painted_wall', 'w', 'pink'), ('rough_plaster_broken', 'w', 'yellow'), ('blue_plaster_weathered', 'w', 'blue'),
      ('red_plaster_weathered', 'w', 'red'), ('white_plaster_02', 'w', 'all'), ('concrete_wall_006', 'w', 'none'), ('concrete_panels', 'w', 'none'), ('brick_wall_10', 'w', 'none'),
-     ('concrete_pavers_03', 'g', ''), ('asphalt_02', 'g', ''), ('asphalt_04', 'g', ''), ('large_grey_tiles', 'g', ''), ('granite_tile_04', 'g', ''), ('acg:PavingStones128', 'g', ''), ('checkered_pavement_tiles', 'g', '')]
+     ('concrete_pavers_03', 'g', ''), ('asphalt_02', 'g', ''), ('asphalt_04', 'g', ''), ('large_grey_tiles', 'g', ''), ('granite_tile_04', 'g', ''), ('herringbone_pavement_02', 'g', ''), ('checkered_pavement_tiles', 'g', '')]
 ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 lin = lambda x: np.where(x <= .04045, x / 12.92, ((x + .055) / 1.055) ** 2.4)
 srgb = lambda x: np.where(x < .0031308, x * 12.92, 1.055 * np.clip(x, 0, 1) ** (1 / 2.4) - .055)
