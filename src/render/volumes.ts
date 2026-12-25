@@ -64,6 +64,8 @@ export class Interiors {
     let z = 0; for (const v of this.list) { v.z = z; z += v.res.z * 4; } this.t = new THREE.WebGL3DRenderTarget(8, 6, z, { format: THREE.RGBAFormat, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
     G.uProbeTex.value = this.t.texture; G.uProbeDim.value.set(8, 6, z); this.list.forEach((v, i) => { G.uVolPrb.value[i].set(v.res.x, v.res.y, v.res.z, -1); v.near = this.list.map((w, k) => ({ k, d: w.box.distanceToPoint(v.center) - (w === v ? 9 : 0) })).filter(o => o.d < 7).sort((a, b) => a.d - b.d).map(o => o.k); });
   }
+  /** The street probe has borrowed the room reflection slot: capture the room afresh on the way in. */
+  forget() { this.envVol = -1; }
   at(p: THREE.Vector3) { for (let i = 0; i < this.list.length; i++) if (this.list[i].box.containsPoint(p)) return i; return -1; }
   /** Ask for fresh bounces: in one room and its neighbours, or everywhere. */
   touch(i = -1, n = 2) { for (const k of i < 0 ? this.list.keys() : this.list[i].near) this.list[k].dirty = Math.max(this.list[k].dirty, n); this.envCool = Math.min(this.envCool, 12); }

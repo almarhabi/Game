@@ -3,6 +3,7 @@ import { G } from './globals';
 import { draw, pass, rt } from './fsq';
 import * as S from './post.glsl';
 import { CascadedSun, LampShadows } from './shadows';
+import { StreetProbe } from './streetprobe';
 import { LightGrid } from './lights';
 import { Sky } from './sky';
 import { Interiors } from './volumes';
@@ -26,7 +27,7 @@ export const QUALITY: Record<string, Quality> = {
 const halton = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 
 export class Pipeline {
-  r: THREE.WebGLRenderer; q: Quality = QUALITY.high; w = 1; h = 1; sun: CascadedSun; lampSh: LampShadows; grid = new LightGrid(); sky: Sky; rooms: Interiors; rt: RayTracer | null = null;
+  r: THREE.WebGLRenderer; q: Quality = QUALITY.high; w = 1; h = 1; sun: CascadedSun; lampSh: LampShadows; street: StreetProbe; grid = new LightGrid(); sky: Sky; rooms: Interiors; rt: RayTracer | null = null;
   exposureBias = 0; neo = 1; bloomK = 0.045; fade = 1; grain = 0.022; reset = true; transparents = true; scaleMul = 1; vehDelta = new THREE.Matrix4(); mie = 0.0012; dust = 0.012;
   private gb!: THREE.WebGLRenderTarget; private half!: THREE.WebGLRenderTarget; private ao!: THREE.WebGLRenderTarget[]; private refl!: THREE.WebGLRenderTarget[]; private vol!: THREE.WebGLRenderTarget; private vol2!: THREE.WebGLRenderTarget; private streak!: THREE.WebGLRenderTarget; hdr!: THREE.WebGLRenderTarget; private scopy!: THREE.WebGLRenderTarget; private hist!: THREE.WebGLRenderTarget[]; private hi = 0; private bl: THREE.WebGLRenderTarget[] = [];
   private lum = rt(32, 32, THREE.FloatType, THREE.RGBAFormat, THREE.LinearFilter, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); private ex = [rt(1, 1, THREE.FloatType), rt(1, 1, THREE.FloatType)]; private exi = 0;
@@ -37,7 +38,7 @@ export class Pipeline {
     if (!r.extensions.has('EXT_color_buffer_float')) throw new Error('This GPU/browser cannot render to floating point targets (EXT_color_buffer_float).');
     this.halfFloatLinear = r.extensions.has('OES_texture_float_linear');
     this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true; this.grey = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); this.grey.needsUpdate = true;
-    G.uNoise.value = makeNoise(); this.sun = new CascadedSun(scene); this.lampSh = new LampShadows(scene); this.sky = new Sky(r, skyQ.sky, skyQ.skySteps); scene.add(this.sky.dome); this.rooms = new Interiors(r, scene);
+    G.uNoise.value = makeNoise(); this.sun = new CascadedSun(scene); this.lampSh = new LampShadows(scene); this.sky = new Sky(r, skyQ.sky, skyQ.skySteps); scene.add(this.sky.dome); this.rooms = new Interiors(r, scene); this.street = new StreetProbe(r, scene);
     this.U = { tDepth: { value: null }, tNormal: { value: null }, tAlbedo: { value: null }, tSpec: { value: null }, tColor: { value: null }, tSun: { value: null }, tHalf: { value: null }, tAO: { value: null }, tRefl: { value: null }, tVol: { value: null }, tGI: { value: this.black }, tHist: { value: null },
       uProjInv: { value: new THREE.Matrix4() }, uViewInv: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() }, uProj: { value: new THREE.Matrix4() }, uPrevVP: { value: this.prevVP }, uObjDelta: { value: this.vehDelta }, uTexel: { value: new THREE.Vector2() }, uNF: { value: new THREE.Vector2() },
       uAORadius: { value: 1.6 }, uAODirs: { value: 2 }, uAOSteps: { value: 4 }, uSSRSteps: { value: 24 }, uVolSteps: { value: 16 }, uMie: { value: 0.001 }, uRoomDust: { value: 0.01 }, uAmbFog: { value: new THREE.Vector3() },
@@ -69,7 +70,7 @@ export class Pipeline {
     const ji = (this.frame % 16) + 1, jx = halton(ji, 2) - 0.5, jy = halton(ji, 3) - 0.5; cam.updateProjectionMatrix(); const vpNoJ = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); cam.projectionMatrix.elements[8] += 2 * jx / this.w; cam.projectionMatrix.elements[9] += 2 * jy / this.h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); U.uJit.value.set(-jx, -jy).multiplyScalar(1);
     U.uProj.value.copy(cam.projectionMatrix); U.uProjInv.value.copy(cam.projectionMatrixInverse); U.uView.value.copy(cam.matrixWorldInverse); U.uViewInv.value.copy(cam.matrixWorld); U.uNF.value.set(cam.near, cam.far);
     const sunOn = Math.max(G.uSunColor.value.r, G.uSunColor.value.b) > 1e-5; this.lampSh.enabled = !sunOn && q.shadow >= 1536; this.lampSh.pick(this.grid.lamps, cam, dt, this.rooms.current);
-    this.grid.update(G.uCamPos.value); const rtOn = q.rt && !!this.rt?.ready; G.uSplitSun.value = rtOn ? 1 : 0;
+    this.grid.update(G.uCamPos.value); if (this.street.update(G.uCamPos.value, this.rooms.current < 0, q.shadow >= 1536 && !q.rt)) this.rooms.forget(); const rtOn = q.rt && !!this.rt?.ready; G.uSplitSun.value = rtOn ? 1 : 0;
     // 1. opaque G-buffer (three renders the cascades first)
     this.sun.update(cam, sunOn); r.shadowMap.autoUpdate = true; cam.layers.set(0); if (G.uShadowNear.value === null) { G.uShadowNear.value = this.grey; G.uShadowFar.value = this.grey; }
     scene.matrixWorldAutoUpdate = true; r.autoClear = true; r.setClearColor(0, 0); SHADOW_ONLY.visible = false; r.setRenderTarget(this.gb); r.render(scene, cam); SHADOW_ONLY.visible = false; this.lampSh.restore(); if (sunOn) this.sun.bind(); else this.lampSh.bind(this.grey); r.shadowMap.autoUpdate = false; scene.matrixWorldAutoUpdate = false;

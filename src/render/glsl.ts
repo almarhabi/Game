@@ -149,7 +149,7 @@ vec3 volIrradiance(int v, vec3 p, vec3 n){
 
 /** Indirect light: sky + visibility volume + interior probes. Used by the deferred pass and by forward transparents. */
 export const GLSL_INDIRECT = GLSL_CITY + /* glsl */`
-uniform samplerCube uEnvSky; uniform samplerCube uEnvRoom; uniform vec2 uEnvLod; uniform vec3 uRoomPos; uniform int uRoomVol; uniform float uEnvScale;
+uniform samplerCube uEnvSky; uniform samplerCube uEnvRoom; uniform vec2 uEnvLod; uniform vec3 uRoomPos; uniform int uRoomVol; uniform float uEnvScale, uStreet;
 uniform highp sampler3D uVisTex; uniform vec3 uVisMin; uniform vec3 uVisSize;
 vec3 envSky(vec3 d, float r){ return textureLod(uEnvSky, d, uEnvLod.x * r * (2.0 - r)).rgb * uEnvScale; }
 vec3 envRoom(vec3 d, float r){ return textureLod(uEnvRoom, d, uEnvLod.y * r * (2.0 - r)).rgb; }
@@ -179,7 +179,14 @@ vec3 indirectRadiance(vec3 p, vec3 r, float rough, int vol){
   }
   float v = skyVisN(skyVis(p + r * 2.0), r);
   vec3 s = envSky(r, rough);
-  return mix(uGroundBounce / PI, s, smoothstep(0.05, 0.75, v));
+  s = mix(uGroundBounce / PI, s, smoothstep(0.05, 0.75, v));
+#ifndef RT_PASS
+  if (uStreet > 0.0) { // the street around the viewer, with the parallax of a canyon some 30 m wide
+    vec3 h = vec3(17.0, 60.0, 17.0), c = vec3(uRoomPos.x, 59.9, uRoomPos.z), q = clamp(p, c - h * 0.98, c + h * 0.98), a = (c - h - q) / r, b = (c + h - q) / r, m = max(a, b); float t = min(m.x, min(m.y, m.z));
+    s = mix(s, envRoom(normalize(q + r * t - uRoomPos), rough), uStreet * exp(-max(distance(p, uRoomPos) - 30.0, 0.0) * 0.011));
+  }
+#endif
+  return s;
 }
 vec2 envBRDF(float rough, float nv){
   vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022), c1 = vec4(1.0, 0.0425, 1.04, -0.04);

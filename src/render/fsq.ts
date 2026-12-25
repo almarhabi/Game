@@ -15,8 +15,8 @@ export function pass(frag: string, uniforms: Record<string, THREE.IUniform>, def
   m.customProgramCacheKey = () => 'fsq';
   return m;
 }
-export function draw(r: THREE.WebGLRenderer, m: THREE.Material, target: THREE.WebGLRenderTarget | null, face = 0) {
-  mesh.material = m; r.setRenderTarget(target as any, face);
+export function draw(r: THREE.WebGLRenderer, m: THREE.Material, target: THREE.WebGLRenderTarget | null, face = 0, mip = 0) {
+  mesh.material = m; r.setRenderTarget(target as any, face, mip);
   const s = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
   r.render(scene, cam); r.shadowMap.autoUpdate = s;
 }

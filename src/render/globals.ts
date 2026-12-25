@@ -53,6 +53,8 @@ export const G = {
   uRoomPos: { value: new THREE.Vector3() },
   uRoomVol: { value: -1 },
   uEnvScale: { value: 1 },
+  /** 1 while uEnvRoom holds the street around the player instead of a room */
+  uStreet: { value: 0 },
   uVisTex: { value: null as THREE.Texture | null },
   uVisMin: { value: new THREE.Vector3(-300, 0, -300) },
   uVisSize: { value: new THREE.Vector3(600, 48, 600) },
