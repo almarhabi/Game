@@ -5,6 +5,9 @@ bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filep
 for o in list(sc.objects):
     if o.type == 'EMPTY' and 'Footsteps' in o.name: bpy.data.objects.remove(o)
 arm = next(o for o in sc.objects if o.type == 'ARMATURE')
+import re
+for b in arm.data.bones:
+    if re.match(r'Bip0[2-9]', b.name): b.name = 'Bip01' + b.name[5:]
 FACE = {b.name for b in arm.data.bones if b.parent and any(p.name == 'Bip01 Head' for p in b.parent_recursive)}
 TIP = {b.name for b in arm.data.bones if 'Finger' in b.name and b.name[-2:-1] in '01234' and b.name[-1] == '2' and len(b.name.split('Finger')[1]) == 2}
 if a[0] == 'avatar':
@@ -23,8 +26,8 @@ if a[0] == 'avatar':
     for b in FACE | TIP: arm.data.edit_bones.remove(arm.data.edit_bones[b])
     bpy.ops.object.mode_set(mode='OBJECT'); T = {os.path.basename(f).split('__')[-1].split('_', 1)[1][:-4]: f for f in glob.glob(a[2] + '*.tga')}
     for i, m in enumerate(me.data.materials):
-        k = m.name.split('_', 1)[1].split('.')[0].lower(); n = bpy.data.materials.new(k); n.use_nodes = True; nt = n.node_tree; b = next(x for x in nt.nodes if x.type == 'BSDF_PRINCIPLED'); b.inputs['Roughness'].default_value = .5 if k == 'head' else .82
-        c = T.get(k + '_color'); nn = T.get(k + '_normal'); print(k, bool(c), bool(nn))
+        k = (m.name.split('_', 1) + ['body'])[1].split('.')[0].lower().removeprefix('a_'); n = bpy.data.materials.new(k); n.use_nodes = True; nt = n.node_tree; b = next(x for x in nt.nodes if x.type == 'BSDF_PRINCIPLED'); b.inputs['Roughness'].default_value = .5 if k == 'head' else .82
+        f = lambda e: T.get(k + e) or next((v for q, v in T.items() if q.startswith(k + e)), None) or T.get(e[1:]); c = f('_color'); nn = f('_normal'); print(k, bool(c), bool(nn))
         if c:
             t = nt.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(c); nt.links.new(t.outputs[0], b.inputs['Base Color'])
             if k == 'opacity': nt.links.new(t.outputs[1], b.inputs['Alpha'])
