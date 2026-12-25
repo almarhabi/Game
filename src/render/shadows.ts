@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { G } from './globals';
+import { SHADOW_ONLY } from '../world/mesher';
 
 /** Two cascades packed side by side in one depth atlas, rendered through three's own shadow pass. */
 class PairShadow extends (THREE as any).LightShadow {
@@ -13,7 +14,7 @@ class PairShadow extends (THREE as any).LightShadow {
   getCamera(i = 0) { return this.cams[i]; }
   getFrustum(i = 0) { return this.frusta[i]; }
   getMatrix(i = 0) { return G.uShadowMat.value[this.first + i]; }
-  updateMatrices() { for (let i = 0; i < 2; i++) this.owner.fit(this.first + i, this.cams[i], this.frusta[i]); }
+  updateMatrices() { SHADOW_ONLY.visible = true; for (let i = 0; i < 2; i++) this.owner.fit(this.first + i, this.cams[i], this.frusta[i]); }
 }
 
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _c = new THREE.Vector3(), _bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);

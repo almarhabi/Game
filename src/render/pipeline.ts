@@ -8,6 +8,7 @@ import { Sky } from './sky';
 import { Interiors } from './volumes';
 import type { RayTracer } from './raytrace';
 import { SceneCopy } from './glass';
+import { SHADOW_ONLY } from '../world/mesher';
 
 export interface Quality {
   label: string; scale: number; shadow: number; taps: [number, number]; aoDirs: number; aoSteps: number; ssr: number; vol: number; sky: number; skySteps: number;
@@ -70,7 +71,7 @@ export class Pipeline {
     this.grid.update(G.uCamPos.value); const rtOn = q.rt && !!this.rt?.ready; G.uSplitSun.value = rtOn ? 1 : 0;
     // 1. opaque G-buffer (three renders the cascades first)
     const sunOn = Math.max(G.uSunColor.value.r, G.uSunColor.value.b) > 1e-5; this.sun.update(cam, sunOn); r.shadowMap.autoUpdate = true; cam.layers.set(0); if (G.uShadowNear.value === null) { G.uShadowNear.value = this.grey; G.uShadowFar.value = this.grey; }
-    scene.matrixWorldAutoUpdate = true; r.autoClear = true; r.setClearColor(0, 0); r.setRenderTarget(this.gb); r.render(scene, cam); this.sun.bind(); r.shadowMap.autoUpdate = false; scene.matrixWorldAutoUpdate = false;
+    scene.matrixWorldAutoUpdate = true; r.autoClear = true; r.setClearColor(0, 0); SHADOW_ONLY.visible = false; r.setRenderTarget(this.gb); r.render(scene, cam); SHADOW_ONLY.visible = false; this.sun.bind(); r.shadowMap.autoUpdate = false; scene.matrixWorldAutoUpdate = false;
     const gt = this.gb.textures; U.tColor.value = gt[0]; U.tNormal.value = gt[1]; U.tAlbedo.value = gt[2]; U.tSpec.value = gt[3]; U.tSun.value = gt[4] ?? this.black; U.tDepth.value = this.gb.depthTexture; U.tHist.value = this.hist[this.hi].texture;
     // 2. half-res helpers
     draw(r, M.down, this.half); U.tHalf.value = this.half.texture; const gi = rtOn;
@@ -78,7 +79,7 @@ export class Pipeline {
     U.uUseRefl.value = q.ssr || rtOn ? 1 : 0; U.uSSRSteps.value = q.ssr;
     if (rtOn) { this.rt!.render(r, U, this.frame, this.reset, vpNoJ); U.tRefl.value = this.rt!.reflection; U.tGI.value = this.rt!.gi; U.tAO.value = this.rt!.shadow; U.uUseGI.value = 1; U.uUseRTS.value = 1; }
     else { U.uUseGI.value = 0; U.uUseRTS.value = 0; if (q.ssr) { draw(r, M.refl, this.refl[0]); M.reflBlur.uniforms.tIn.value = this.refl[0].texture; draw(r, M.reflBlur, this.refl[1]); } U.tRefl.value = this.refl[1].texture; }
-    U.uUseVol.value = q.vol ? 1 : 0; U.uVolSteps.value = q.vol; U.uMie.value = this.mie; U.uRoomDust.value = this.dust; const sa = G.uSkyAmb.value; U.uAmbFog.value.set(sa.x, sa.y, sa.z).multiplyScalar(0.075); if (q.vol) draw(r, M.vol, this.vol); U.tVol.value = this.vol.texture;
+    U.uUseVol.value = q.vol ? 1 : 0; U.uVolSteps.value = q.vol; U.uMie.value = this.mie; U.uRoomDust.value = this.dust; const sa = G.uSkyAmb.value; U.uAmbFog.value.set(sa.x, sa.y, sa.z).multiplyScalar(0.16); if (q.vol) draw(r, M.vol, this.vol); U.tVol.value = this.vol.texture;
     // 3. composite indirect light, reflections and fog; then transparents on top
     draw(r, M.comp, this.hdr);
     SceneCopy.uSceneOn.value = G.uRain.value > 0.01 ? 1 : 0; if (SceneCopy.uSceneOn.value) { M.copy.uniforms.tIn.value = this.hdr.texture; draw(r, M.copy, this.scopy); SceneCopy.tScene.value = this.scopy.texture; } else SceneCopy.tScene.value = this.black;

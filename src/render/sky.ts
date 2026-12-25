@@ -58,7 +58,7 @@ void main(){ vec3 p = vec3(vUv, uZ);
 const SKY_FRAG = /* glsl */`
 in vec2 vUv; out vec4 o;
 ${ATMO}
-uniform sampler3D uCloudN; uniform sampler2D uNoise2; uniform float uCover, uCloudDensity, uT, uHigh; uniform vec2 uWindOff; uniform int uSteps; uniform vec3 uGroundC; uniform float uCityGlow;
+uniform sampler3D uCloudN; uniform sampler2D uNoise2; uniform float uCover, uCloudDensity, uT, uHigh; uniform vec2 uWindOff; uniform int uSteps; uniform vec3 uGroundC; uniform float uCityGlow, uNightB;
 const float C0 = 1.35, C1 = 3.6;
 float cden(vec3 p, bool detail){
   float h = (length(p) - RG - C0) / (C1 - C0); if (h < 0.0 || h > 1.0) return 0.0;
@@ -80,7 +80,7 @@ void main(){
     vec3 hz = normalize(vec3(d.x, 0.006, d.z)); vec3 T; vec3 L = scatter(org, hz, 1e9, 10, T);
     o = vec4(mix(L, uGroundC, smoothstep(0.0, 0.05, -d.y)), 0.0); return; }
   vec3 T; vec3 L = scatter(org, d, 1e9, 20, T);
-  L += vec3(1.0, 0.62, 0.33) * uCityGlow * exp(-d.y * 5.0) + vec3(0.25, 0.4, 0.8) * 2.2e-5;
+  L += vec3(0.80, 0.62, 0.50) * uCityGlow * exp(-d.y * 5.0) + vec3(0.25, 0.42, 0.9) * uNightB;
   float trans = 1.0;
   float hw = textureLod(uNoise2, d.xz / (d.y + 0.12) * vec2(0.05, 0.16) + uWindOff * 0.0012, 0.0).r; float hw2 = textureLod(uNoise2, d.xz / (d.y + 0.12) * vec2(0.21, 0.45) + 0.3, 0.0).g;
   float cir = smoothstep(0.52, 0.95, hw * 0.7 + hw2 * 0.3) * uHigh * smoothstep(0.02, 0.25, d.y);
@@ -126,7 +126,7 @@ void main(){ vec3 d = normalize(vD); vec4 s = skyTex(uA, uB, uK, d); vec3 c = s.
       float ph = clamp(dot(n, normalize(uMoonP)), 0.0, 1.0); float mar = 0.72 + 0.28 * sin(q.x * 5.0 + 1.3) * sin(q.y * 4.0 + 0.6) + 0.1 * sin(q.x * 17.0) * sin(q.y * 15.0); c += vec3(1.0, 0.95, 0.86) * 0.02 * ph * mar * s.a * smoothstep(1.0, 0.94, mm); }
     if (uStars > 0.0 && d.y > 0.0) { vec3 q = d * 190.0; vec3 i = floor(q); float h = hash(i); if (h > 0.9945) { vec3 f = fract(q) - 0.5; float b = smoothstep(0.38, 0.0, length(f)); c += mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.85, 0.7), fract(h * 991.0)) * b * b * uStars * s.a * (h - 0.994) * 0.35 * smoothstep(0.0, 0.3, d.y); } }
   }
-  gl_FragColor = vec4(max(c, 0.0), 1.0); g1 = g2 = g3 = g4 = vec4(0.0); }`;
+  gl_FragColor = vec4(clamp(c, 0.0, 2.0e4), 1.0); g1 = g2 = g3 = g4 = vec4(0.0); }`;
 
 export class Sky {
   sunDir = new THREE.Vector3(); moonDir = new THREE.Vector3(); sunColor = new THREE.Color(); skyLum = 1;
@@ -145,7 +145,7 @@ export class Sky {
     for (let z = 0; z < N; z++) { nm.uniforms.uZ.value = (z + 0.5) / N; draw(r, nm, this.noise3 as any, z); } nm.dispose();
     const U = this.U = {
       uSun: { value: this.sunDir }, uMoon: { value: this.moonDir }, uHaze: { value: 1 }, uSunE: { value: new THREE.Vector3(128, 124, 118) }, uMoonE: { value: new THREE.Vector3(0.75, 0.9, 1.2).multiplyScalar(0.0011) },
-      uCloudN: { value: this.noise3.texture }, uNoise2: G.uNoise, uCover: { value: 0 }, uCloudDensity: { value: 1 }, uT: { value: 0 }, uHigh: { value: 0.5 }, uWindOff: { value: this.wind }, uSteps: { value: steps }, uGroundC: { value: new THREE.Vector3(3, 2.8, 2.4) }, uCityGlow: { value: 0 },
+      uCloudN: { value: this.noise3.texture }, uNoise2: G.uNoise, uCover: { value: 0 }, uCloudDensity: { value: 1 }, uT: { value: 0 }, uHigh: { value: 0.5 }, uWindOff: { value: this.wind }, uSteps: { value: steps }, uGroundC: { value: new THREE.Vector3(3, 2.8, 2.4) }, uNightB: { value: 0 }, uCityGlow: { value: 0 },
     };
     this.mat = pass(SKY_FRAG, U);
     const du = { uA: { value: this.a.texture }, uB: { value: this.b.texture }, uK: { value: 1 }, uDisc: { value: 1 }, uStars: { value: 0 }, uSun: U.uSun, uMoon: U.uMoon, uSunC: { value: new THREE.Color() }, uMoonP: { value: new THREE.Vector3(0.5, 0.2, 0.7) } }; this.du = du;
@@ -184,7 +184,7 @@ export class Sky {
 
   update(dt: number, full = false) {
     const U = this.U; U.uHaze.value = this.haze; U.uCover.value = this.cover; U.uCloudDensity.value = this.density; U.uHigh.value = this.high;
-    const night = THREE.MathUtils.smoothstep(-this.sunDir.y, 0.02, 0.16); G.uNight.value = night; U.uCityGlow.value = 0.0042 * night * (0.6 + this.cover);
+    const night = THREE.MathUtils.smoothstep(-this.sunDir.y, 0.02, 0.16); G.uNight.value = night; U.uNightB.value = 2.2e-5 + night * 3.2e-4; U.uCityGlow.value = 0.0026 * night * (0.6 + this.cover);
     this.du.uStars.value = THREE.MathUtils.smoothstep(-this.sunDir.y, 0.08, 0.25) * 0.55;
     // direct light: sun by day, moon by night, attenuated by the cloud deck
     const cloudT = 1 - 0.93 * THREE.MathUtils.smoothstep(this.cover * this.density, 0.42, 0.85);
@@ -200,7 +200,16 @@ export class Sky {
     }
     this.k = Math.min(1, this.k + (1 / this.tiles)); this.first = false;
     this.du.uA.value = this.a.texture; this.du.uB.value = this.b.texture; this.du.uK.value = this.k;
-    if (this.envDirty) { this.envDirty = false; this.updateEnv(); }
+    if (this.envDirty) { this.envDirty = false; this.ambient(full); this.updateEnv(); }
+  }
+  /** Cosine-weighted irradiance of the upper hemisphere (sky + clouds), read back without stalling except on the first frame. */
+  private ambRT = rt(1, 1, THREE.FloatType); private ambM = pass(`in vec2 vUv; out vec4 o; uniform sampler2D tS; ${SKY_LOOKUP}
+    void main(){ vec3 s = vec3(0.0); for (int i = 0; i < 96; i++) { float u = (float(i) + 0.5) / 96.0, a = float(i) * 2.39996323; float r = sqrt(u); vec3 d = vec3(cos(a) * r, sqrt(1.0 - u), sin(a) * r); s += min(textureLod(tS, skyUV(d), 0.0).rgb, vec3(60.0)); } o = vec4(s / 96.0 * 3.14159265, 1.0); }`, { tS: { value: null } }); private ambBuf = new Float32Array(4); private ambBusy = false; private ambFirst = true;
+  private setAmb() { const b = this.ambBuf; if (!(b[0] >= 0)) return; const a = G.uSkyAmb.value; a.set(b[0], b[1], b[2]); const s = G.uSunColor.value, y = Math.max(G.uSunDir.value.y, 0); G.uGroundBounce.value.set((s.r * y + a.x) * 0.21, (s.g * y + a.y) * 0.19, (s.b * y + a.z) * 0.16); }
+  private ambient(sync: boolean) {
+    this.ambM.uniforms.tS.value = this.b.texture; draw(this.r, this.ambM, this.ambRT);
+    if (sync || this.ambFirst) { this.ambFirst = false; this.r.readRenderTargetPixels(this.ambRT, 0, 0, 1, 1, this.ambBuf); this.setAmb(); }
+    else if (!this.ambBusy) { this.ambBusy = true; this.r.readRenderTargetPixelsAsync(this.ambRT, 0, 0, 1, 1, this.ambBuf).then(() => { this.ambBusy = false; this.setAmb(); }).catch(() => { this.ambBusy = false; }); }
   }
   updateEnv() {
     const k = this.du.uK.value; this.du.uK.value = 1;
