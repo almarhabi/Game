@@ -16,7 +16,7 @@ export function roads(C: Ctx) {
     cuts.forEach(([a, b], i) => { if (a > t0 + 1) segs.push([t0, a, (i > 0 ? 1 : 0) | 2]); t0 = b; }); if (R.b > t0 + 1) segs.push([t0, R.b, 1]);
     for (const [a, b, fl] of segs) {
       const L = b - a; const n = Math.max(1, Math.round(L / 16)); for (let i = 0; i < n; i++) { const u = L * i / n, v = L * (i + 1) / n; const p = (s: number, t: number): [number, number, number] => { const [x, z] = roadPos(R, s, a + t); return [x, 0, z]; }; const h = R.hw;
-        const q = R.axis === 'z' ? [p(h, v), p(-h, v), p(-h, u), p(h, u)] : [p(h, u), p(h, v), p(-h, v), p(-h, u)]; const st = R.axis === 'z' ? [h, v, -h, v, -h, u, h, u] : [h, u, h, v, -h, v, -h, u]; const A: number[] = []; for (let k = 0; k < 4; k++) A.push(st[k * 2], st[k * 2 + 1], L, 1); M.quad('road', q[0], q[1], q[2], q[3], { a: A, b: [R.hw, R.lanes, R.med, fl] }); }
+        const q = R.axis === 'z' ? [p(h, v), p(-h, v), p(-h, u), p(h, u)] : [p(h, u), p(h, v), p(-h, v), p(-h, u)]; const st = R.axis === 'z' ? [h, v, -h, v, -h, u, h, u] : [h, u, h, v, -h, v, -h, u]; const A: number[] = []; for (let k = 0; k < 4; k++) A.push(st[k * 2], st[k * 2 + 1], L, 1); M.quad('road', q[0], q[1], q[2], q[3], { a: A, b: [R.hw, R.lanes, R.med, fl + (R.hw === 7 ? 4 : 0)] }); }
       if (R.med > 0.1 && L > 40) median(C, R, a + 9.5, b - 9.5);
     }
   }
@@ -43,7 +43,7 @@ export function blockGround(C: Ctx, b: Block, sw: number, inner: string) {
 }
 export function streetLamp(C: Ctx, x: number, z: number, dx: number, dz: number, h = 8, arms = 1, reach = 2.2) {
   const { M } = C; const y = SIDEWALK; M.frame(0, 0, 0); M.tint = [1, 1, 1]; M.tube('metalw', [x, y, z], [x, y + 0.5, z], 0.13, 0.12, 10); M.tube('metalw', [x, y + 0.5, z], [x, h, z], 0.085, 0.05, 10); M.box('concrete', x - 0.24, y, z - 0.24, x + 0.24, y + 0.06, z + 0.24, 'y'); C.box(x - 0.12, 0, z - 0.12, x + 0.12, h, z + 0.12);
-  for (let k = 0; k < arms; k++) { const s = k ? -1 : 1, ex = x + dx * reach * s, ez = z + dz * reach * s; M.tube('metalw', [x, h - 0.3, z], [ex, h + 0.12, ez], 0.045, 0.035, 8); const w = Math.abs(dx) > 0.5; const hx = w ? 0.34 : 0.13, hz = w ? 0.13 : 0.34; M.box('metalw', ex - hx, h + 0.09, ez - hz, ex + hx, h + 0.17, ez + hz, ''); M.box('glowlamp', ex - hx + 0.04, h + 0.08, ez - hz + 0.03, ex + hx - 0.04, h + 0.092, ez + hz - 0.03, 'Y'); { const k = Math.abs(Math.floor(ex * 0.31) * 7 + Math.floor(ez * 0.29) * 13) % 5; C.lamp(ex, h + 0.02, ez, k < 3 ? 0x8fd6ff : k === 3 ? 0xb9a2ff : 0xffb469, 5.6, 22, { street: 1 }); } }
+  for (let k = 0; k < arms; k++) { const s = k ? -1 : 1, ex = x + dx * reach * s, ez = z + dz * reach * s; M.tube('metalw', [x, h - 0.3, z], [ex, h + 0.12, ez], 0.045, 0.035, 8); const w = Math.abs(dx) > 0.5; const hx = w ? 0.34 : 0.13, hz = w ? 0.13 : 0.34; M.box('metalw', ex - hx, h + 0.09, ez - hz, ex + hx, h + 0.17, ez + hz, ''); M.box('glowlamp', ex - hx + 0.04, h + 0.08, ez - hz + 0.03, ex + hx - 0.04, h + 0.092, ez + hz - 0.03, 'Y'); { const k = Math.abs(Math.floor(ex * 0.31) * 7 + Math.floor(ez * 0.29) * 13) % 5; C.lamp(ex, h + 0.02, ez, k < 2 ? 0xc4e6ff : k === 2 ? 0x9fd4ff : 0xffb878, 5.6, 22, { street: 1 }); } }
 }
 /** Mast-arm signals; lens state comes from a uniform array indexed by junction. */
 export function signals(C: Ctx) {

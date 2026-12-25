@@ -80,7 +80,7 @@ void main(){
     vec3 hz = normalize(vec3(d.x, 0.006, d.z)); vec3 T; vec3 L = scatter(org, hz, 1e9, 10, T);
     o = vec4(mix(L, uGroundC, smoothstep(0.0, 0.05, -d.y)), 0.0); return; }
   vec3 T; vec3 L = scatter(org, d, 1e9, 20, T);
-  L += mix(vec3(0.95, 0.16, 0.62), vec3(0.10, 0.52, 0.95), smoothstep(-0.5, 0.7, d.x * 0.6 + d.z * 0.5)) * uCityGlow * 1.5 * exp(-d.y * 4.2) + vec3(0.25, 0.42, 0.9) * uNightB;
+  L += mix(vec3(1.0, 0.36, 0.44), vec3(0.16, 0.50, 0.80), smoothstep(-0.5, 0.7, d.x * 0.6 + d.z * 0.5)) * uCityGlow * 1.5 * (0.75 * exp(-d.y * 4.6) + 0.10) + vec3(0.22, 0.40, 0.9) * uNightB;
   float trans = 1.0;
   float hw = textureLod(uNoise2, d.xz / (d.y + 0.12) * vec2(0.05, 0.16) + uWindOff * 0.0012, 0.0).r; float hw2 = textureLod(uNoise2, d.xz / (d.y + 0.12) * vec2(0.21, 0.45) + 0.3, 0.0).g;
   float cir = smoothstep(0.52, 0.95, hw * 0.7 + hw2 * 0.3) * uHigh * smoothstep(0.02, 0.25, d.y);
@@ -92,7 +92,8 @@ void main(){
       t1 = min(t1, t0 + 14.0); int N = uSteps; float dt = (t1 - t0) / float(N);
       float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
       float mu = dot(d, uSun); float ph = mix(hg(mu, 0.8), hg(mu, -0.25), 0.32) * 1.3; float mum = dot(d, uMoon);
-      vec3 sunT = transmit(vec3(0.0, RG + 2.5, 0.0), uSun) * uSunE; vec3 TT; vec3 amb = scatter(vec3(0.0, RG + 3.0, 0.0), normalize(vec3(-uSun.x * 0.3, 1.0, -uSun.z * 0.3)), 1e9, 6, TT) * 1.15 + uSunE * 0.012 * smoothstep(-0.1, 0.4, uSun.y) + vec3(0.75, 0.32, 0.85) * uCityGlow * 0.8;
+      vec3 sunT = transmit(vec3(0.0, RG + 2.5, 0.0), uSun) * uSunE; vec3 TT; vec3 amb = scatter(vec3(0.0, RG + 3.0, 0.0), normalize(vec3(-uSun.x * 0.3, 1.0, -uSun.z * 0.3)), 1e9, 6, TT) * 1.15 + uSunE * 0.012 * smoothstep(-0.1, 0.4, uSun.y) ;
+      vec3 under = mix(vec3(1.0, 0.44, 0.46), vec3(0.42, 0.52, 0.86), smoothstep(-0.5, 0.7, d.x * 0.6 + d.z * 0.5)) * uCityGlow * (1.1 + 2.2 * exp(-d.y * 3.0));
       vec3 S = vec3(0.0); float tr = 1.0; float tA = 0.0, tW = 0.0;
       for (int i = 0; i < N; i++) {
         float t = t0 + (float(i) + j) * dt; vec3 p = org + d * t; float de = cden(p, true);
@@ -100,7 +101,7 @@ void main(){
           float od = 0.0; float ls = 0.11; vec3 q = p; for (int k = 0; k < 5; k++) { q += uSun * ls; od += cden(q, k < 2) * ls; ls *= 1.75; }
           float h = clamp((length(p) - RG - C0) / (C1 - C0), 0.0, 1.0); float sg = de * 22.0;
           float beer = max(exp(-od * 22.0), exp(-od * 5.0) * 0.32); float pw = 1.0 - exp(-od * 44.0 - 0.25);
-          vec3 li = sunT * beer * mix(1.0, pw, 0.45) * ph * 3.2 + amb * (0.35 + 0.65 * h) + uMoonE * max(uMoon.y, 0.0) * exp(-od * 8.0) * (hg(mum, 0.6) + 0.1) * 1.5;
+          vec3 li = sunT * beer * mix(1.0, pw, 0.45) * ph * 3.2 + amb * (0.35 + 0.65 * h) + under * pow(1.0 - h, 2.5) * exp(-de * 1.2) + uMoonE * max(uMoon.y, 0.0) * exp(-od * 8.0) * (hg(mum, 0.6) + 0.1) * 1.5;
           float st = exp(-sg * dt); S += tr * li * (1.0 - st) * 0.92; tA += t * tr * (1.0 - st); tW += tr * (1.0 - st); tr *= st; if (tr < 0.01) break; } }
       if (tW > 0.001) { float tm = tA / tW; vec3 Tc; vec3 Li = scatter(org, d, tm, 6, Tc); float fade = 1.0 - smoothstep(22.0, far, tm);
         vec3 cl = S * Tc + Li * (1.0 - tr); L = mix(L, L * tr + cl, fade); trans *= mix(1.0, tr, fade); } } }

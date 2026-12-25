@@ -84,6 +84,13 @@ void main(){ float z = min(textureLod(tHalf, vUv, 0.0).x, 1e4); vec3 vp = viewPo
     float st = exp(-e * dt); L += T * S * (1.0 - st); T *= st; }
   o = vec4(L, T); }`;
 
+/** Depth-aware smoothing of the marched light: turns the per-pixel jitter into a clean gradient. */
+export const VOL_BLUR = H + /* glsl */`uniform sampler2D tIn, tHalf; uniform vec2 uDir;
+void main(){ float z = min(textureLod(tHalf, vUv, 0.0).x, 200.0); vec4 s = vec4(0.0); float w = 0.0; for (int i = -4; i <= 4; i++) { vec2 q = vUv + uDir * float(i); float zz = min(textureLod(tHalf, q, 0.0).x, 200.0); float k = exp(-float(i * i) * 0.09) * exp(-abs(zz - z) / (0.12 * z + 0.4)); s += textureLod(tIn, q, 0.0) * k; w += k; } o = s / w; }`;
+/** Horizontal lens streak from the brightest lights. */
+export const STREAK = H + /* glsl */`uniform sampler2D tIn; uniform float uW;
+void main(){ vec3 s = vec3(0.0); float w = 0.0; for (int i = -20; i <= 20; i++) { float a = abs(float(i)) / 20.0; float x = sign(float(i)) * a * a * uW; float k = pow(1.0 - a, 2.0) + 0.02; vec3 c = textureLod(tIn, vUv + vec2(x, 0.0), 0.0).rgb; c = max(c - 1.6, 0.0); c = c / (1.0 + 0.12 * max(c.r, max(c.g, c.b))); s += c * k; w += k; } o = vec4(s / w, 1.0); }`;
+
 export const COMPOSITE_FRAG = H + `uniform sampler2D tColor, tSun, tHalf, tAO, tRefl, tVol, tGI; uniform float uUseAO, uUseRefl, uUseVol, uUseGI, uUseRTS;\n` + GLSL_COMMON.replace('uniform sampler2D uNoise;', '') + REC + GLSL_PROBE + GLSL_INDIRECT + GLSL_FOG + /* glsl */`
 /** depth/normal aware 2x2 upsample weights */
 void upW(vec2 uv, float z, vec3 n, out ivec2 b, out vec4 w){ vec2 hs = vec2(textureSize(tHalf, 0)); vec2 p = uv * hs - 0.5; b = ivec2(floor(p)); vec2 f = fract(p); w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y) + 0.002;
@@ -140,7 +147,7 @@ void main(){ vec3 a = S(vec2(-1, -1)), b = S(vec2(1, -1)), c = S(vec2(-1, 1)), d
     K(a, .125) K(b, .125) K(c, .125) K(d, .125) K(e, .2) K(f, .075) K(g, .075) K(h, .075) K(i, .075) r /= s; } else r = (a + b + c + d) * 0.125 + e * 0.2 + (f + g + h + i) * 0.075; o = vec4(r, 1.0); }`;
 export const BLOOM_UP = H + `uniform sampler2D tIn; uniform vec2 uTexel; uniform float uK; void main(){ vec3 s = vec3(0.0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += textureLod(tIn, vUv + vec2(x, y) * uTexel, 0.0).rgb * float((2 - abs(x)) * (2 - abs(y))); o = vec4(s / 16.0, uK); }`;
 
-export const FINAL_FRAG = H + /* glsl */`uniform sampler2D tIn, tBloom, tE; uniform vec2 uTexel; uniform float uTime, uGrain, uVig, uSharp, uBloom, uFade, uCA; uniform vec3 uTint; uniform float uSat, uContrast, uWetLens, uNeo;
+export const FINAL_FRAG = H + /* glsl */`uniform sampler2D tIn, tBloom, tE, tStreak; uniform vec2 uTexel; uniform float uTime, uGrain, uVig, uSharp, uBloom, uFade, uCA; uniform vec3 uTint; uniform float uSat, uContrast, uWetLens, uNeo;
 // AgX (Troy Sobotka), minimal fit by Benjamin Wrensch
 vec3 agx(vec3 v){ const mat3 M = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104); v = M * v; v = clamp(log2(max(v, 1e-10)), -12.47393, 4.026069); v = (v + 12.47393) / (4.026069 + 12.47393); vec3 x2 = v * v, x4 = x2 * x2; return 15.5 * x4 * x2 - 40.14 * x4 * v + 31.96 * x4 - 6.868 * x2 * v + 0.4298 * x2 + 0.1191 * v - 0.00232; }
 vec3 agxOut(vec3 v){ const mat3 M = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116); return M * v; }
@@ -149,6 +156,6 @@ float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 void main(){ float E = textureLod(tE, vec2(0.5), 0.0).r; vec2 q = vUv - 0.5; vec2 ca = q * dot(q, q) * uCA;
   vec3 c = lin(vUv); if (uCA > 0.0) { c.r = lin(vUv - ca).r; c.b = lin(vUv + ca).b; }
   if (uSharp > 0.0) { vec3 n = lin(vUv + vec2(0, uTexel.y)), s = lin(vUv - vec2(0, uTexel.y)), e = lin(vUv + vec2(uTexel.x, 0)), w = lin(vUv - vec2(uTexel.x, 0)); vec3 k = 1.0 / (1.0 + c * E); vec3 mn = min(c, min(min(n, s), min(e, w))) * E, mx = max(c, max(max(n, s), max(e, w))) * E; mn = mn / (1.0 + mn); mx = mx / (1.0 + mx); vec3 a = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 1e-4), 0.0, 1.0)); vec3 wt = a * -uSharp * 0.2; c = max((c + (n + s + e + w) * wt) / (1.0 + 4.0 * wt), 0.0); }
-  c *= E; vec3 b = textureLod(tBloom, vUv, 0.0).rgb; c = mix(c, b, uBloom); c *= 1.0 - uVig * dot(q, q) * 1.1; c *= uTint;
-  vec3 v = agx(c); float l = dot(v, vec3(0.2126, 0.7152, 0.0722)); v = pow(max(v, 0.0), vec3(uContrast)); v = l + uSat * (v - l); v = agxOut(v); { float l2 = dot(v, vec3(0.2126, 0.7152, 0.0722)); vec3 sh = vec3(-0.012, 0.010, 0.030), hi = vec3(0.028, -0.012, 0.022); v += uNeo * (sh * (1.0 - smoothstep(0.0, 0.42, l2)) * smoothstep(0.0, 0.06, l2) + hi * smoothstep(0.35, 0.9, l2) * (1.0 - smoothstep(0.92, 1.0, l2))); float mx = max(v.r, max(v.g, v.b)), mn = min(v.r, min(v.g, v.b)); v = mix(vec3(l2), v, 1.0 + uNeo * 0.30 * (1.0 - (mx - mn))); } v = clamp(v, 0.0, 1.0);
+  c *= E; vec3 b = textureLod(tBloom, vUv, 0.0).rgb; c = mix(c, b * mix(vec3(1.0), vec3(1.10, 0.97, 0.98), uNeo), uBloom); { vec3 k = textureLod(tStreak, vUv, 0.0).rgb; float kl = dot(k, vec3(0.3, 0.5, 0.2)); c += mix(k, kl * vec3(0.35, 0.75, 1.5), 0.45) * 0.16 * uNeo; } c *= 1.0 - uVig * dot(q, q) * 1.1; c *= uTint;
+  vec3 v = agx(c); float l = dot(v, vec3(0.2126, 0.7152, 0.0722)); v = pow(max(v, 0.0), vec3(uContrast)); v = l + uSat * (v - l); v = agxOut(v); v = mix(v, v * v * (3.0 - 2.0 * clamp(v, 0.0, 1.0)), 0.42 * uNeo); { float l2 = dot(v, vec3(0.2126, 0.7152, 0.0722)); vec3 sh = vec3(-0.012, 0.010, 0.030), hi = vec3(0.028, -0.012, 0.022); v += uNeo * (sh * (1.0 - smoothstep(0.0, 0.42, l2)) * smoothstep(0.0, 0.06, l2) + hi * smoothstep(0.35, 0.9, l2) * (1.0 - smoothstep(0.92, 1.0, l2))); float mx = max(v.r, max(v.g, v.b)), mn = min(v.r, min(v.g, v.b)); v = mix(vec3(l2), v, 1.0 + uNeo * 0.30 * (1.0 - (mx - mn))); } v = clamp(v, 0.0, 1.0);
   float g = hash(gl_FragCoord.xy + fract(uTime) * 517.0) - 0.5; v += g * uGrain * (1.0 - 0.6 * l) + (hash(gl_FragCoord.yx + 7.0) - 0.5) / 255.0; o = vec4(v * uFade, 1.0); }`;

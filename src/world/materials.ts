@@ -5,14 +5,23 @@ import { glassHook } from '../render/glass';
 import { windowMaterial } from './windows';
 
 const K = 1.275; // vertex tints are stored at 200/255
-/** Weathering for façades: rain streaks, rising splash dirt and sun-bleached tops. */
-const wallHook = (extra = '') => ({ key: 'wall' + extra, surface: /* glsl */`{
-  vec2 hz = abs(wnrmG.x) > abs(wnrmG.z) ? vec2(wpos.z, wpos.y) : vec2(wpos.x, wpos.y);
-  float st = texture2D(uNoise, vec2(hz.x * 0.55, hz.y * 0.028)).r * 0.65 + texture2D(uNoise, vec2(hz.x * 1.9, hz.y * 0.05)).g * 0.35;
-  float blot = texture2D(uNoise, hz * 0.06).b; float streak = smoothstep(0.52, 0.86, st) * smoothstep(0.25, 0.75, blot);
-  float base = exp(-max(wpos.y - 0.12, 0.0) * 1.7) * (0.35 + 0.65 * texture2D(uNoise, hz * 0.31).a);
-  float up = abs(wnrmG.y); float d = clamp(streak * 0.34 + base * 0.5, 0.0, 0.7) * (1.0 - up);
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.55, 0.46), d); roughnessFactor = clamp(roughnessFactor + d * 0.15, 0.0, 1.0);
+/** Weathering for façades: cast joints, damp, run-off, rust, cracks and paint coming away from the concrete. */
+const wallHook = (extra = '') => ({ key: 'wall3' + extra, surface: /* glsl */`{
+  vec3 wn = wnrmG; bool vx = abs(wn.x) > abs(wn.z); vec2 hz = vx ? vec2(wpos.z, wpos.y) : vec2(wpos.x, wpos.y); vec3 Tw = vx ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); float up = abs(wn.y), wl = 1.0 - smoothstep(0.3, 0.6, up); float pxw = max(max(fwidth(hz.x), fwidth(hz.y)), 1e-4), nr = clamp(1.3 - pxw * 40.0, 0.0, 1.0); float pl = floor((vx ? wpos.x : wpos.z) * 0.13);
+  float n0 = texture2D(uNoise, hz * 0.021 + pl * 0.17).r, n1 = texture2D(uNoise, hz * 0.083 + pl * 0.31).g, n2 = texture2D(uNoise, hz * 0.37).b, n3 = texture2D(uNoise, hz * 1.63).a, n4 = texture2D(uNoise, hz * 5.1).r;
+  float st = texture2D(uNoise, vec2(hz.x * 0.55, hz.y * 0.028)).r * 0.6 + texture2D(uNoise, vec2(hz.x * 2.3, hz.y * 0.06)).g * 0.4;
+  float dampv = smoothstep(0.42, 0.72, n0 * 0.6 + n1 * 0.4); float streak = smoothstep(0.50, 0.78, st) * (0.25 + 0.75 * dampv);
+  float base = exp(-max(wpos.y - 0.12, 0.0) * 1.3) * (0.35 + 0.65 * n2); vec2 bn = vec2(0.0);
+  // paint has let go in patches: chipped edge, bare grey render underneath
+  float pm = n1 * 0.46 + n2 * 0.30 + n3 * 0.17 + n4 * 0.07; float th = 0.605 - 0.05 * dampv - 0.09 * exp(-max(wpos.y - 0.2, 0.0) * 0.7); float peel = smoothstep(th - 0.002 - pxw * 0.4, th + 0.006 + pxw * 0.4, pm) * wl; vec3 bare = vec3(0.235, 0.225, 0.205) * (0.62 + 0.75 * n3) * (0.8 + 0.4 * n4); float lip = smoothstep(0.022, 0.0, abs(pm - th)) * wl * nr; vec2 dg = vec2(dFdx(pm), dFdy(pm)); diffuseColor.rgb = mix(diffuseColor.rgb, bare, peel * 0.9); diffuseColor.rgb *= 1.0 - lip * 0.35; roughnessFactor = mix(roughnessFactor, 0.93, peel);
+  // panel joints
+  vec2 js = vec2(3.72, 3.3), jf = fract(hz / js) * js; vec2 je = min(jf, js - jf); float jm = min(je.x, je.y); float jn = (1.0 - smoothstep(0.006, 0.012 + pxw * 0.5, jm)) * clamp(0.02 / pxw, 0.0, 1.0) * wl; diffuseColor.rgb *= 1.0 - 0.62 * jn; bn += (je.x < je.y ? vec2(jf.x < js.x * 0.5 ? -1.0 : 1.0, 0.0) : vec2(0.0, jf.y < js.y * 0.5 ? -1.0 : 1.0)) * smoothstep(0.03, 0.010, jm) * 0.5 * wl;
+  // hairline cracks
+  float cz = smoothstep(0.50, 0.66, texture2D(uNoise, hz * 0.047 + 0.37).b); float cr = abs(texture2D(uNoise, hz * 0.19 + n3 * 0.012).g - 0.5); float ck = (1.0 - smoothstep(0.0012, 0.0045, cr)) * cz * wl * nr; diffuseColor.rgb *= 1.0 - 0.7 * ck;
+  // rust weeping from old fixings
+  vec2 rc = floor(hz / vec2(1.9, 3.3)); vec2 rh = fract(sin(vec2(dot(rc, vec2(12.9, 78.2)), dot(rc, vec2(39.3, 11.1))) + pl) * 43758.5); vec2 rp = hz - (rc + vec2(0.15 + 0.7 * rh.x, 0.95)) * vec2(1.9, 3.3); float rl = 0.7 + 2.0 * rh.y; float rw = (0.022 + 0.05 * rh.x) * (1.0 + 0.6 * n3); float rs = step(0.55, rh.y) * smoothstep(rw, rw * 0.2, abs(rp.x + (n2 - 0.5) * 0.05)) * smoothstep(-rl, -rl * 0.15, rp.y) * step(rp.y, 0.0) * wl; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.30, 0.12), rs * 0.8);
+  float d = clamp(streak * 0.62 + base * 0.55 + dampv * 0.18, 0.0, 0.85) * wl; diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.38, 0.33), d); diffuseColor.rgb *= 0.84 + 0.32 * n2; roughnessFactor = clamp(roughnessFactor + d * 0.12 - 0.14 * dampv * uWet, 0.05, 1.0);
+  normal = normalize(normal + (viewMatrix * vec4(Tw * bn.x + vec3(0.0, bn.y, 0.0), 0.0)).xyz * nr); normal = normalize(normal + vec3(dg, 0.0) * lip * 14.0);
   ${extra}
 }`, pars: '#define wnrmG normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz)\n' });
 
@@ -23,21 +32,22 @@ const roadHook = {
     float seg(float x, float a, float b){ float f = fwidth(x) * 0.8 + 0.002; return smoothstep(a - f, a + f, x) * (1.0 - smoothstep(b - f, b + f, x)); }`,
   // vA = (lateral from centre, distance along, length, kind), vB = (half width, lanes per side, median half width, crosswalk flags)
   surface: /* glsl */`{
-    float flg = floor(vB.w + 0.5); float s = vA.x, t = vA.y, L = vA.z; float kind = vA.w; float hw = vB.x, lanes = vB.y, med = vB.z; float as = abs(s); float lw = (hw - med - 0.35) / max(lanes, 1.0);
+    float flg = floor(vB.w + 0.5); float pk = step(3.5, flg); flg -= pk * 4.0; float s = vA.x, t = vA.y, L = vA.z; float kind = vA.w; float hw = vB.x, lanes = vB.y, med = vB.z; float as = abs(s); float lw = (hw - med - 0.35) / max(lanes, 1.0);
     float n1 = texture2D(uNoise, wpos.xz * 0.43).r, n2 = texture2D(uNoise, wpos.xz * 1.9).g, n3 = texture2D(uNoise, wpos.xz * 0.017).b; vec3 paint = vec3(0.0); float pa = 0.0; float dark = 0.0;
     if (kind > 0.5) {
       float x = as - med; float li = floor(x / lw); float f = fract(x / lw); 
       dark = (exp(-pow((f - 0.27) * 9.0, 2.0)) + exp(-pow((f - 0.73) * 9.0, 2.0))) * step(li, lanes - 0.5) * step(0.0, x); float oil = exp(-pow((f - 0.5) * 8.0, 2.0)) * smoothstep(0.35, 0.75, n1) * step(li, lanes - 0.5);
       float brakeZone = smoothstep(26.0, 6.0, min(t, L - t)); diffuseColor.rgb *= 1.0 - dark * (0.10 + 0.14 * brakeZone) - oil * 0.16; roughnessFactor -= dark * 0.10 + oil * 0.12;
       float inner = seg(t, 6.6, L - 6.6);
-      if (lanes > 1.5) for (int k = 1; k < 4; k++) { if (float(k) >= lanes) break; float dash = step(fract(t / 9.0), 0.36); pa = max(pa, ln(x, lw * float(k), 0.13) * dash * inner); }
+      if (lanes > 1.5) for (int k = 1; k < 4; k++) { if (float(k) >= lanes) break; float dash = pk > 0.5 ? step(8.0, min(t, L - t)) * max(step(fract(t / 1.2), 0.55), 0.0) : step(fract(t / 9.0), 0.36); pa = max(pa, ln(x, lw * float(k), 0.13) * dash * inner); }
+      if (pk > 0.5) { float ty = mod(t - 15.0 + 3.05, 6.1) - 3.05; pa = max(pa, ln(ty, 0.0, 0.10) * seg(x, lw - 0.1, lw + 1.1) * seg(t, 11.5, L - 11.5)); }
       paint = vec3(0.80); if (med < 0.05) { float c = max(ln(s, 0.11, 0.11), ln(s, -0.11, 0.11)) * inner; if (c > pa) { pa = c; paint = vec3(0.80, 0.56, 0.10); } }
       float edge = ln(as, hw - 0.32, 0.12) * inner; pa = max(pa, edge);
       // stop line on the approach side, zebra crossing beyond it (traffic keeps right)
       float dEnd = s > 0.0 ? L - t : t; bool near = s > 0.0 ? flg >= 2.0 : mod(flg, 2.0) >= 1.0; float e0 = t < L * 0.5 ? t : L - t; bool cw = t < L * 0.5 ? mod(flg, 2.0) >= 1.0 : flg >= 2.0;
       if (near) pa = max(pa, seg(dEnd, 5.6, 6.0) * seg(x, 0.12, hw - med - 0.3));
       if (cw) pa = max(pa, seg(e0, 1.2, 4.6) * step(fract(s / 1.1), 0.5) * seg(as, med + 0.1, hw - 0.4));
-      if (near && lanes > 1.5) { float a = dEnd - 10.0; float cx = (f - 0.5) * lw; float shaft = seg(a, 0.0, 2.2) * ln(cx, 0.0, 0.14); float hd = seg(a, -1.1, 0.0) * step(abs(cx), (a + 1.1) * 0.36); pa = max(pa, max(shaft, hd) * step(li, lanes - 0.5) * step(0.0, x)); }
+      if (near && lanes > 1.5) { float a = dEnd - 10.0; float cx = (f - 0.5) * lw; float shaft = seg(a, 0.0, 2.2) * ln(cx, 0.0, 0.14); float hd = seg(a, -1.1, 0.0) * step(abs(cx), (a + 1.1) * 0.36); pa = max(pa, max(shaft, hd) * step(li, lanes - 0.5 - pk) * step(0.0, x)); }
     } else if (kind < -0.5) { float bay = fract(t / 2.7); pa = seg(s, 0.1, 5.0) * ln(bay * 2.7, 1.35, 0.11); paint = vec3(0.78); }
     float patch_ = smoothstep(0.66, 0.68, texture2D(uNoise, floor(wpos.xz / vec2(3.1, 5.7)) * 0.137 + 0.5).a) * smoothstep(0.62, 0.7, n3); diffuseColor.rgb *= 1.0 - patch_ * 0.28;
     vec2 rp = mat2(0.78, 0.62, -0.62, 0.78) * wpos.xz; float gr = dot(texture2D(map, rp * 0.9).rgb, vec3(0.333)); float wh = texture2D(uNoise, rp * 0.13).r * 0.55 + n1 * 0.45; float wear = smoothstep(0.20, 0.62, wh * 0.75 + (gr - 0.12) * 1.1 + 0.10 - dark * 0.16); pa *= mix(0.45, 0.94, wear); diffuseColor.rgb = mix(diffuseColor.rgb, paint * (0.72 + 0.28 * n2), pa); roughnessFactor = mix(roughnessFactor, 0.5, pa * 0.8);
