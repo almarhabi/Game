@@ -10,10 +10,15 @@ export class Assets {
     const base = new URL('./', document.baseURI).href;
     this.ktx = new KTX2Loader().setTranscoderPath(base + 'basis/').detectSupport(r); this.gltf = new GLTFLoader().setKTX2Loader(this.ktx).setMeshoptDecoder(MeshoptDecoder);
   }
+  // production builds ship small files joined into packs (tools/pack.mjs); in development every file is fetched by itself
+  private index: Promise<Record<string, [string, number, number]>> = import.meta.env.PROD ? fetch('pack/index.json').then(r => r.ok ? r.json() : {}).catch(() => ({})) : Promise.resolve({}); private packs = new Map<string, Promise<ArrayBuffer>>();
+  private async bytes(file: string): Promise<ArrayBuffer | null> { const e = (await this.index)[file]; if (!e) return null; let p = this.packs.get(e[0]); if (!p) this.packs.set(e[0], p = this.track(fetch(e[0]).then(r => { if (!r.ok) throw new Error(e[0] + ' ' + r.status); return r.arrayBuffer(); }))); return (await p).slice(e[1], e[1] + e[2]); }
+  private async ktxFile(file: string): Promise<THREE.Texture> { const b = await this.bytes(file); return b ? new Promise<THREE.Texture>((ok, no) => (this.ktx as any).parse(b, ok, no)) : this.ktx.loadAsync(file) as Promise<THREE.Texture>; }
+  private async gltfFile(file: string): Promise<GLTF> { const b = await this.bytes(file); return b ? this.gltf.parseAsync(b, '') : this.gltf.loadAsync(file); }
   private track<T>(p: Promise<T>) { this.total++; this.onProgress(); return p.finally(() => { this.done++; this.onProgress(); }); }
   tex(file: string, srgb: boolean): Promise<THREE.Texture> {
     const k = file + srgb; let p = this.tc.get(k); if (p) return p;
-    p = this.track(this.ktx.loadAsync(`assets/tex/${file}.ktx2`).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = this.anis; t.needsUpdate = true; return t as THREE.Texture; })); this.tc.set(k, p); return p;
+    p = this.track(this.ktxFile(`assets/tex/${file}.ktx2`).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = this.anis; t.needsUpdate = true; return t as THREE.Texture; })); this.tc.set(k, p); return p;
   }
   /** Tiled PBR material from a scanned set; uv are in metres, size = metres per tile. */
   pbr(name: string, size = 2, o: THREE.MeshStandardMaterialParameters & { defs?: Record<string, any>; nrm?: number; plain?: boolean } = {}): THREE.MeshStandardMaterial {
@@ -26,7 +31,7 @@ export class Assets {
     this.mats.push(m); return m;
   }
   /** A KTX2 texture array from assets/tex. */
-  array(file: string, srgb: boolean): Promise<THREE.Texture> { return this.track(this.ktx.loadAsync(`assets/tex/${file}.ktx2`).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = this.anis; t.needsUpdate = true; return t as THREE.Texture; })); }
+  array(file: string, srgb: boolean): Promise<THREE.Texture> { return this.track(this.ktxFile(`assets/tex/${file}.ktx2`).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = this.anis; t.needsUpdate = true; return t as THREE.Texture; })); }
   /** Path-traced rooms: a colour array and a depth array, one layer per room. */
   rooms(): Promise<[THREE.Texture, THREE.Texture]> {
     const c = this.ktx.loadAsync('assets/rooms/rooms.ktx2').then(t => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.needsUpdate = true; return t as THREE.Texture; });
@@ -35,5 +40,5 @@ export class Assets {
       im.close(); const t = new THREE.DataArrayTexture(o, W, H, N); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.NearestFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t as THREE.Texture; });
     return this.track(Promise.all([c, d]));
   }
-  model(name: string): Promise<GLTF> { let p = this.mc.get(name); if (!p) { p = this.track(this.gltf.loadAsync(`assets/models/${name}.glb`)); this.mc.set(name, p); } return p; }
+  model(name: string): Promise<GLTF> { let p = this.mc.get(name); if (!p) { p = this.track(this.gltfFile(new URL(`assets/models/${name}.glb`, 'http://x/').pathname.slice(1))); this.mc.set(name, p); } return p; }
 }

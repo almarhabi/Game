@@ -4,7 +4,7 @@
   "description": "First-person cyberpunk life simulator set in Jeddah, for the browser",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node tools/pack.mjs dist",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },
