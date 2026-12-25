@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Assets } from '../core/assets';
 import { forward, hook } from '../render/patch';
 import { glassHook } from '../render/glass';
+import { windowMaterial } from './windows';
 
 const K = 1.275; // vertex tints are stored at 200/255
 /** Weathering for façades: rain streaks, rising splash dirt and sun-bleached tops. */
@@ -45,38 +46,6 @@ const roadHook = {
 };
 const curbHook = { key: 'curb', surface: /* glsl */`{ float al = abs(wnrmC.x) > 0.5 ? wpos.z : wpos.x; if (abs(wnrmC.y) > 0.5) al = vColor.r > 0.79 ? wpos.x : wpos.z; float k = step(fract(al * 0.5), 0.5); float n = texture2D(uNoise, wpos.xz * 1.7 + wpos.y).r; float w = smoothstep(0.24, 0.6, n * 0.7 + texture2D(uNoise, wpos.zx * 0.31).g * 0.4); vec3 p = mix(vec3(0.045), vec3(0.72, 0.70, 0.66), k); diffuseColor.rgb = mix(diffuseColor.rgb * 0.9, p, w * 0.88); roughnessFactor = mix(roughnessFactor, 0.55, w * 0.7); }`, pars: '#define wnrmC normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz)\n' };
 
-/** Windows are single quads whose rooms are ray-traced behind the glass (interior mapping): curtains, furniture, lamps at night. */
-const windowHook = {
-  key: 'window', vertexPars: 'attribute vec4 aA; attribute vec4 aB; varying vec4 vA; varying vec4 vB;', vertex: 'vA = aA; vB = aB;',
-  pars: /* glsl */`varying vec4 vA; varying vec4 vB; uniform float uHour; vec3 h3(float n){ return fract(sin(vec3(n, n + 1.7, n + 3.1)) * vec3(43758.5453, 22578.145, 19642.349)); }
-    float bx(vec2 p, vec2 c, vec2 h){ vec2 d = abs(p - c) - h; return step(max(d.x, d.y), 0.0); }`,
-  // vA = (x, y inside the pane in metres, pane width, pane height), vB = (seed, kind, depth, tint)
-  surface: /* glsl */`{
-    vec3 Nw = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz); vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), Nw)); vec3 rdw = normalize(wpos - cameraPosition); vec3 d = vec3(dot(rdw, T), rdw.y, -dot(rdw, Nw)); d.z = max(d.z, 1e-3);
-    float kind = vB.y; vec3 h = h3(vB.x), h2 = h3(vB.x + 9.3); float W = vA.z, H = vA.w; vec3 p = vec3(vA.xy, 0.0);
-    vec3 lo = vec3(-0.7 - h.x * 0.8, kind == 1.0 ? -0.1 : kind == 2.0 ? -0.25 : -0.95, 0.0), hi = vec3(W + 0.6 + h.y, H + (kind == 1.0 ? 0.5 : 0.45), vB.z);
-    vec3 inv = 1.0 / d; vec3 tm = max((lo - p) * inv, (hi - p) * inv); float t = min(tm.x, min(tm.y, tm.z)); vec3 q = p + d * t; vec3 rc = (q - lo) / (hi - lo);
-    vec3 wallc = mix(vec3(0.74, 0.68, 0.58), mix(vec3(0.62, 0.66, 0.66), vec3(0.80, 0.77, 0.72), h.z), h.x); vec3 col; float fl = 0.0;
-    if (t == tm.z) { col = wallc; if (kind == 0.0) { col = mix(col, vec3(0.20, 0.13, 0.08), bx(rc.xy, vec2(0.72 - h2.x * 0.5, 0.36), vec2(0.13, 0.36))); float art = bx(rc.xy, vec2(0.25 + h2.x * 0.4, 0.62), vec2(0.12, 0.10)); col = mix(col, mix(vec3(0.5, 0.36, 0.2), h2 * 0.6, 0.6), art); float sofa = bx(rc.xy, vec2(0.4 + h2.y * 0.2, 0.12), vec2(0.28, 0.13)); col = mix(col, mix(vec3(0.24, 0.2, 0.17), h2.zxy * 0.5, 0.4), sofa); } }
-    else if (t == tm.y) { fl = d.y < 0.0 ? 1.0 : 0.0; col = fl > 0.5 ? mix(vec3(0.42, 0.36, 0.30), vec3(0.24, 0.15, 0.09), step(0.5, h2.z)) : vec3(0.84); if (fl > 0.5 && kind == 0.0) col = mix(col, mix(vec3(0.35, 0.08, 0.07), vec3(0.4, 0.33, 0.25), h2.x), bx(rc.xz, vec2(0.5), vec2(0.3))); }
-    else col = wallc * 0.92;
-    if (kind == 1.0) { // shop: shelves full of goods along the walls
-      vec2 g = t == tm.z ? vec2(q.x, q.y) : vec2(q.z, q.y); if (fl < 0.5 && t != tm.y && q.y < 2.25) { vec2 c = floor(g / vec2(0.105, 0.36)); vec3 pc = h3(dot(c, vec2(12.7, 71.3)) + vB.x); vec3 pr = h3(floor(c.x / 7.0) * 3.3 + c.y * 17.0 + vB.x); vec2 f = fract(g / vec2(0.105, 0.36)); float shelf = step(f.y, 0.09); float item = step(f.y, 0.55 + 0.35 * pr.y) * step(0.08, f.x); col = mix(vec3(0.10), mix(vec3(dot(pr, vec3(0.33))), mix(pr, pc, 0.18), 0.5) * 0.6 + 0.05, item); col = mix(col, vec3(0.62), shelf); } else if (fl > 0.5) col = vec3(0.60, 0.58, 0.54);
-      // gondola in the middle
-      float tz = (vB.z * 0.42 - p.z) * inv.z; vec3 g2 = p + d * tz; if (tz > 0.0 && tz < t && g2.y < 1.35 && g2.x > lo.x + 0.9 && g2.x < hi.x - 0.9) { vec2 c = floor(g2.xy / vec2(0.12, 0.34)); vec3 pr = h3(floor(c.x / 5.0) * 5.3 + c.y * 11.0 + vB.x * 1.3); vec2 f = fract(g2.xy / vec2(0.12, 0.34)); col = mix(vec3(0.09), mix(vec3(dot(pr, vec3(0.33))), pr, 0.5) * 0.6 + 0.05, step(f.y, 0.75) * step(0.1, f.x)); col = mix(col, vec3(0.7), step(f.y, 0.08)); q = g2; t = tz; } }
-    if (kind == 2.0) { float cel = fl < 0.5 && t == tm.y ? 1.0 : 0.0; col = mix(vec3(0.5, 0.5, 0.49) * (0.8 + 0.4 * h.x), vec3(0.85), cel); }
-    if (kind == 1.0) { float fd = smoothstep(24.0, 80.0, length(vViewPosition)); if (t != tm.y || q.y < 1.4) col = mix(col, vec3(0.30, 0.27, 0.24), fd * 0.8); } float lampOn; float hr = uHour; float ev = kind == 1.0 ? step(7.5, hr) * step(hr, 24.0) + step(hr, 1.0) : kind == 2.0 ? (h.z > (hr > 17.0 && hr < 22.0 ? 0.72 : 0.9) ? 1.0 : 0.0) * uNight : step(1.0 - mix(0.12, 0.62, smoothstep(17.0, 19.5, hr) * (1.0 - smoothstep(22.8, 24.0, hr) * 0.75)), h.z) * max(uNight, 0.0);
-    lampOn = clamp(ev, 0.0, 1.0); vec3 lc = kind == 1.0 ? vec3(1.0, 0.96, 0.88) : mix(vec3(1.0, 0.72, 0.42), vec3(0.92, 0.95, 1.0), step(0.68, h2.y)); vec3 lp = vec3((lo.x + hi.x) * 0.5, hi.y - 0.25, vB.z * 0.5); vec3 lv = lp - q; float il = 1.0 / (1.0 + dot(lv, lv) * 0.42);
-    float bright = kind == 1.0 ? 0.055 : 0.035 + 0.05 * h2.x; vec3 E = lc * il * bright * lampOn; if (kind == 1.0) E += lc * 0.012 * lampOn;
-    if (t == tm.y && fl < 0.5) { float g = kind == 0.0 ? length(q.xz - lp.xz) - 0.16 : max(abs(fract(q.x / 1.6) - 0.5) * 1.6 - 0.32, abs(fract(q.z / 2.0) - 0.5) * 2.0 - 0.3); E += lc * step(g, 0.0) * lampOn * (kind == 1.0 ? 0.32 : 0.3); }
-    E += uSkyAmb * 0.11 * exp(-q.z * 0.55) * (fl > 0.5 ? 1.3 : 0.8); vec3 L = col * E;
-    // curtains / blinds just behind the pane
-    vec3 dif = vec3(0.012); if (kind == 0.0) { float op = h2.z < 0.22 ? 1.0 : h2.z < 0.62 ? 0.42 : 0.12; vec2 c = p.xy + d.xy * inv.z * 0.10; float e = min(c.x, W - c.x) / (W * 0.5); float cov = step(e, op + 0.012 * sin(c.y * 3.0 + h.x * 9.0)); float fold = 0.72 + 0.28 * sin(c.x * 46.0 + sin(c.y * 1.3) * 0.7 + h.y * 6.0); vec3 cc = mix(vec3(0.74, 0.69, 0.60), mix(vec3(0.42, 0.30, 0.22), vec3(0.55, 0.57, 0.55), h.y), step(0.5, h2.x)); if (cov > 0.5) { L = cc * fold * (E * 0.18 + lc * bright * 0.16 * lampOn); dif = cc * fold * 0.5; } }
-    if (kind == 2.0 && h2.x > 0.45) { float dn = H * (0.2 + 0.6 * h2.y); if (p.y > H - dn) { float s = fract(p.y * 18.0); L = mix(L, vec3(0.6) * E * 0.5, 0.75 * step(0.25, s)); dif = vec3(0.30) * step(0.25, s); } }
-    float tintv = vB.w; vec3 tc = mix(vec3(0.90, 0.95, 0.93), vec3(0.32, 0.40, 0.43), tintv); totalEmissiveRadiance += L * tc; diffuseColor.rgb = dif * tc; metalnessFactor = 0.0; float gd = texture2D(uNoise, (abs(Nw.x) > 0.5 ? wpos.zy : wpos.xy) * 0.7).r; roughnessFactor = 0.02 + 0.05 * gd * gd; diffuseColor.rgb += vec3(0.05, 0.045, 0.038) * smoothstep(0.4, 0.9, gd);
-    normal = normalize(normal + (viewMatrix * vec4((texture2D(uNoise, wpos.xy * 0.11 + wpos.z * 0.07).rgb - 0.5) * 0.012, 0.0)).xyz);
-  }`,
-};
 export const Hour = { value: 12 };
 
 export function cityMaterials(as: Assets): Record<string, THREE.Material> {
@@ -90,7 +59,7 @@ export function cityMaterials(as: Assets): Record<string, THREE.Material> {
   tex('wood', 'walnut', 1.2, {}); tex('oak', 'oak', 1.2, {}); tex('brushed', 'brushed', 0.8, {});
   tex('roshan', 'walnut', 1.0, { color: 0xb08a66, h: { key: 'roshan', surface: `{ vec2 g = abs(normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz).x) > 0.5 ? wpos.zy : wpos.xy; vec2 c = fract(g / 0.09) - 0.5; float a = max(abs(c.x + c.y), abs(c.x - c.y)); float hole = smoothstep(0.30, 0.24, a); float solid = step(0.79, vColor.g) ; hole *= 1.0 - solid; diffuseColor.rgb *= 1.0 - hole * 0.94; roughnessFactor = mix(roughnessFactor, 1.0, hole); }` } });
   flat('metalw', 0xd8d6d0, 0.45, 0.1); flat('metald', 0x24262a, 0.42, 0.5); flat('bronze', 0x5a4632, 0.38, 0.85); flat('alu', 0xb4b7ba, 0.32, 0.95); flat('white', 0xe6e3dc, 0.6); flat('dark', 0x101113, 0.5); flat('rubber', 0x151515, 0.9); flat('red', 0x8e1512, 0.45); flat('yellow', 0xc79a1c, 0.5); flat('green', 0x1d5a38, 0.5); flat('blue', 0x123f78, 0.45); flat('gold', 0xc89b4a, 0.24, 1);
-  const win = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.03, metalness: 0 }); win.defines = { ...win.defines, NO_WET: '' }; hook(win, windowHook, { uHour: Hour }); win.name = 'window'; M.window = win;
+  M.window = windowMaterial(Hour);
   M.glass = glassHook(forward(new THREE.MeshStandardMaterial({ color: 0x1a2422, roughness: 0.03, metalness: 0, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false })), 'window'); M.glasst = glassHook(forward(new THREE.MeshStandardMaterial({ color: 0x16201f, roughness: 0.03, metalness: 0, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false })), 'window'); M.glass.name = 'glass'; M.glasst.name = 'glasst';
   return M;
 }
