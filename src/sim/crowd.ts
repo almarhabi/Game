@@ -128,7 +128,7 @@ export class Crowd {
   }
   /** Friends look at each other, strangers glance at the player, crossers check the traffic. */
   private eyes(d: Ped, dt: number, cam: THREE.Vector3, dist: number) {
-    d.look -= dt; if (d.look > 0) return; const p = d.p; if (dist > 26) { p.gaze = null; d.look = 1; return; } const q = this.r(); if (d.mode === 'wait') { const c = d.cross!.c, s = q < 0.5 ? 14 : -14, ns = c.a[1] === c.b[1]; p.gaze = (p.gaze ?? new THREE.Vector3()).set(d.pos.x + (ns ? 0 : s), 1.2, d.pos.z + (ns ? s : 0)); d.look = 0.9 + this.r(); return; }
+    d.look -= dt; if (d.look > 0) return; const p = d.p; if (dist > 26) { p.gaze = null; d.look = 1; return; } const q = this.r(); const cr = d.cross ?? d.lead?.cross; if (d.mode === 'wait' && cr) { const c = cr.c, s = q < 0.5 ? 14 : -14, ns = c.a[1] === c.b[1]; p.gaze = (p.gaze ?? new THREE.Vector3()).set(d.pos.x + (ns ? 0 : s), 1.2, d.pos.z + (ns ? s : 0)); d.look = 0.9 + this.r(); return; }
     if (d.mode === 'use' && d.spot) { p.gaze = (p.gaze ?? new THREE.Vector3()).set(d.pos.x + Math.sin(d.yaw) * 1.5 + (q - 0.5), d.spot.kind === 'window' ? 1.0 + q * 0.6 : 1.25, d.pos.z + Math.cos(d.yaw) * 1.5 + (0.5 - q)); d.look = 1.2 + this.r() * 2; return; }
     if (dist < 4.5 && q < 0.5 && cam.y < 4) { p.gaze = (p.gaze ?? new THREE.Vector3()).copy(cam).setY(cam.y + 1.6); d.look = 1 + this.r() * 1.8; return; } if (d.mates.length && q < 0.75) { const o = d.mates[Math.floor(this.r() * d.mates.length)]; if (o.p.root.visible) { p.gaze = o.p.eyes(p.gaze ?? new THREE.Vector3()); d.look = 0.7 + this.r() * 1.6; return; } } p.gaze = null; d.look = 1.5 + this.r() * 3.5;
   }
