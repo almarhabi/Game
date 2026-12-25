@@ -90,7 +90,7 @@ int volumeAt(vec3 p){
 }
 /** Fetches the k-th light affecting p. Returns false when the list ends. */
 bool gridLight(ivec2 cell, int k, out int id){
-  uvec4 t = texelFetch(uGridTex, ivec2(cell.x * 3 + (k >> 2), cell.y), 0);
+  uvec4 t = texelFetch(uGridTex, ivec2(cell.x * 6 + (k >> 2), cell.y), 0);
   int j = k & 3; uint v = j == 0 ? t.x : j == 1 ? t.y : j == 2 ? t.z : t.w;
   id = int(v) - 1; return v > 0u;
 }

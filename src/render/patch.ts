@@ -38,7 +38,7 @@ vec4 paneTrace(vec3 p, vec3 r){
   if (uPaneOn < 0.5) return vec4(0.0); vec3 P = (viewMatrix * vec4(p, 1.0)).xyz, D = mat3(viewMatrix) * r; float st = 0.25 * (0.6 + 0.8 * ign(gl_FragCoord.xy)), pt = 0.0; const int N = 22;
   for (int i = 0; i < N; i++) { vec3 q = P + D * st; if (q.z > -0.1) return vec4(0.0); vec4 c = uPaneP * vec4(q, 1.0); vec2 uv = c.xy / c.w * 0.5 + 0.5; if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);
     float z = -q.z, s = textureLod(tPaneD, uv, 0.0).x, dz = z - s; float th = 0.25 + (st - pt) * 1.5 * max(abs(D.z), 0.25);
-    if (dz > 0.0 && dz < th) { float a = pt, b = st; for (int k = 0; k < 5; k++) { float m = 0.5 * (a + b); vec3 g = P + D * m; vec4 e = uPaneP * vec4(g, 1.0); if (-g.z > textureLod(tPaneD, e.xy / e.w * 0.5 + 0.5, 0.0).x) b = m; else a = m; } vec4 e = uPaneP * vec4(P + D * b, 1.0); uv = e.xy / e.w * 0.5 + 0.5; vec2 f = smoothstep(vec2(0.0), vec2(0.08), uv) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - uv); return vec4(min(textureLod(tPaneC, uv, 0.0).rgb, vec3(30.0)), f.x * f.y); }
+    if (dz > 0.0 && dz < th) { float a = pt, b = st; for (int k = 0; k < 5; k++) { float m = 0.5 * (a + b); vec3 g = P + D * m; vec4 e = uPaneP * vec4(g, 1.0); if (-g.z > textureLod(tPaneD, e.xy / e.w * 0.5 + 0.5, 0.0).x) b = m; else a = m; } vec4 e = uPaneP * vec4(P + D * b, 1.0); uv = e.xy / e.w * 0.5 + 0.5; vec2 f = smoothstep(vec2(0.0), vec2(0.08), uv) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - uv); return vec4(min(textureLod(tPaneC, uv, 0.0).rgb, vec3(mix(30.0, 3.0, uNight))), f.x * f.y); }
     pt = st; st = st * 1.24 + 0.12; }
   return vec4(0.0); }
 #endif
@@ -189,7 +189,7 @@ vec3 geometryClearcoatNormal = vec3( 0.0 );
     #ifdef LAMP_SH
       lampN = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz); if (dot(lampN, cameraPosition - wpos) < 0.0) lampN = -lampN;
     #endif
-    if (gridCell(wpos, cell)) for (int k = 0; k < 12; k++) {
+    if (gridCell(wpos, cell)) for (int k = 0; k < 24; k++) {
       if (!gridLight(cell, k, id)) break;
       vec3 Lw; vec3 col = evalLight(id, wpos, rVol, Lw);
       if (max(col.r, max(col.g, col.b)) < 1e-6) continue;
