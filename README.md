@@ -1,6 +1,6 @@
 # Neo Jeddah
 
-A first-person life simulator in a rain-soaked, neon-lit future Jeddah. It runs in the browser on WebGL 2.
+A first-person life simulator in a rain-soaked, neon-lit future Jeddah. It runs in the browser on WebGL 2. The city lives at night: the clock runs from dusk to dawn, then the next evening begins.
 
 You start with a small flat, an old car and SAR 850. Take delivery, taxi and street-race jobs, look after yourself, buy better cars, and explore the city, its night souq and the corniche.
 
@@ -31,12 +31,13 @@ Gamepads and touch screens work too.
 
 | Preset | What it adds |
 | --- | --- |
-| Low, Medium | Baked city light, light probes, then screen-space occlusion and reflections |
+| Low | Baked and bounced city light, light probes, screen-space occlusion and reflections |
+| Medium | A second, mirrored view of the city that fills wet streets and the sea where screen-space reflections run out |
 | High | Shadow maps for the 16 lamps that matter most around you, light shafts in haze and rain |
 | Ultra, Cinematic | Contact-hardening shadows, denser volumetrics, supersampling |
 | Extreme | Rays traced through a bounding volume hierarchy of the city: reflections, indirect light and sun shadows |
 
-**About ray tracing.** Browsers do not give web pages access to RTX or DXR ray-tracing hardware. Extreme therefore traces its rays in an ordinary shader. The rays are real, but it is much slower than hardware ray tracing in a native game. Every other preset is rasterised. The rooms behind windows were path traced offline in Blender Cycles and are shown with depth in real time.
+**About ray tracing.** Browsers do not give web pages access to RTX or DXR ray-tracing hardware. Extreme therefore traces its rays in an ordinary shader. The rays are real, but it is much slower than hardware ray tracing in a native game. Every other preset is rasterised, wet-street reflections included. The rooms behind windows were path traced offline in Blender Cycles and are shown with depth in real time.
 
 ## Code map
 
