@@ -127,7 +127,7 @@ export function carSkin(as: Assets, paint: { c: number; m: number; r: number }, 
 export function applySkin(root: THREE.Object3D, k: CarSkin, player: boolean) {
   root.traverse((o: any) => {
     if (!o.isMesh) return; const n = (o.material.name as string).replace(/\.\d{3}$/, ''); let m = k[n];
-    if (!m) { const s = o.material as THREE.MeshStandardMaterial; const p = n === 'tex_body' ? new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.04 }) : new THREE.MeshStandardMaterial(); p.map = s.map; p.normalMap = s.normalMap; p.roughnessMap = s.roughnessMap; p.metalnessMap = s.metalnessMap; p.vertexColors = !!o.geometry.attributes.color; p.defines = { ...p.defines, VAO: '', NO_WET: '' }; p.name = n; if (player) p.userData.flagU = FLAG_VEHICLE; m = k[n] = p; }
+    if (!m) { const s = o.material as THREE.MeshStandardMaterial; const p = n === 'tex_body' ? new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.04 }) : new THREE.MeshStandardMaterial(); p.map = s.map; p.normalMap = s.normalMap; p.roughnessMap = s.roughnessMap; p.metalnessMap = s.metalnessMap; for (const t of [p.map, p.normalMap, p.roughnessMap]) if (t) t.anisotropy = 8; p.vertexColors = !!o.geometry.attributes.color; p.defines = { ...p.defines, VAO: '', NO_WET: '' }; p.name = n; if (player) p.userData.flagU = FLAG_VEHICLE; m = k[n] = p; }
     o.material = m; o.castShadow = n !== 'glass' && n !== 'lens'; o.layers.set(m.transparent ? 1 : 0); if (m.transparent) o.renderOrder = 5;
   });
 }
