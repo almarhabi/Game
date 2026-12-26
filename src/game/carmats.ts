@@ -113,6 +113,7 @@ export function carSkin(as: Assets, paint: { c: number; m: number; r: number }, 
     headlight: hook(S({ color: 0xd8dade, metalness: 1, roughness: 0.14 }), lampHook('head'), LU), lampinner: S({ color: 0xb9bcc0, metalness: 1, roughness: 0.22 }), tail: hook(P({ color: 0x5e0306, metalness: 0, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.03 }), lampHook('tail'), LU), indicator: hook(P({ color: 0x9c4a08, metalness: 0, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.03 }), lampHook('ind'), LU),
     plate: S({ color: 0xe8e8e4, metalness: 0, roughness: 0.4 }),
   };
+  { const t = tyreHook({ tAt: { value: carAtlas() } }); hook(k.tyre, t.h, t.u); (k.tyre as THREE.MeshStandardMaterial).color.set(0x1b1b1d); }
   for (const n of ['tex_body', 'tex_lights', 'tex_bottom', 'tex_wheel']) k[n] = null as any;
   if (o.player) {
     const lc = o.seat ?? 0x8a7a66;

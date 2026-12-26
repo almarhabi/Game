@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { MeshBVH } from 'three-mesh-bvh';
 import { mergeBaked } from '../core/geo';
 import { Mesher, rng } from '../world/mesher';
@@ -99,4 +100,18 @@ export function tyre(src: THREE.BufferGeometry): THREE.BufferGeometry {
   const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); o.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); o.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(P.length).fill(1), 3)); o.setIndex(I);
   // the winding has to agree with the normals
   { const v = (i: number) => new THREE.Vector3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); const k = 6 * Math.floor(n / 2), a = v(I[k]), e = v(I[k + 1]).sub(a), f = v(I[k + 2]).sub(a), m = e.cross(f); if (m.x * N[I[k] * 3] + m.y * N[I[k] * 3 + 1] + m.z * N[I[k] * 3 + 2] < 0) for (let i = 0; i < I.length; i += 3) { const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; } o.setIndex(I); } return o;
+}
+
+/** The same fittings for cars more than a couple of dozen metres away: parts smaller than a pixel or two are left out and curves lose the points nobody can see. */
+export function farKit(g: THREE.BufferGeometry, minSize = 0.055, err = 0.007): THREE.BufferGeometry {
+  const P = g.attributes.position as THREE.BufferAttribute, n = P.count, ix = g.index ? Uint32Array.from(g.index.array as any) : Uint32Array.from({ length: n }, (_, i) => i); if (!ix.length) return g.clone();
+  const key = new Map<string, number>(), weld = new Uint32Array(n), up = new Uint32Array(n); for (let i = 0; i < n; i++) { up[i] = i; const k = Math.round(P.getX(i) * 4e3) + ',' + Math.round(P.getY(i) * 4e3) + ',' + Math.round(P.getZ(i) * 4e3); const o = key.get(k); if (o === undefined) key.set(k, weld[i] = i); else weld[i] = o; }
+  const root = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }; for (let i = 0; i < ix.length; i += 3) { const a = root(weld[ix[i]]); up[root(weld[ix[i + 1]])] = a; up[root(weld[ix[i + 2]])] = a; }
+  const box = new Map<number, THREE.Box3>(), v = new THREE.Vector3(); for (const i of ix) { const r = root(weld[i]); let b = box.get(r); if (!b) box.set(r, b = new THREE.Box3()); b.expandByPoint(v.fromBufferAttribute(P, i)); }
+  const keep: number[] = []; for (let i = 0; i < ix.length; i += 3) if (box.get(root(weld[ix[i]]))!.getSize(v).length() > minSize) keep.push(ix[i], ix[i + 1], ix[i + 2]);
+  const pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[i * 3] = P.getX(i); pos[i * 3 + 1] = P.getY(i); pos[i * 3 + 2] = P.getZ(i); }
+  const scale = MeshoptSimplifier.getScale(pos, 3), [out] = MeshoptSimplifier.simplify(Uint32Array.from(keep), pos, 3, Math.ceil(keep.length / 24) * 3, err / scale);
+  const re = new Map<number, number>(), idx = Array.from(out, i => { let j = re.get(i); if (j === undefined) re.set(i, j = re.size); return j; }), src = [...re.keys()]; const o = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) { if ((a as any).isInstancedBufferAttribute) continue; const s = a.itemSize, d = new (a.array.constructor as any)(src.length * s); src.forEach((i, j) => { for (let k = 0; k < s; k++) d[j * s + k] = a.array[i * s + k]; }); o.setAttribute(name, new THREE.BufferAttribute(d, s, a.normalized)); }
+  o.setIndex(idx); return o;
 }

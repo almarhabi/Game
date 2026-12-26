@@ -75,9 +75,9 @@ float cden(vec3 p, bool detail){
 /** Clouds after dark: a deck lit only from below, by the city under it. */
 float fbn(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * textureLod(uNoise2, p, 0.0)[i & 3]; p = mat2(0.80, 0.60, -0.60, 0.80) * p * 2.07 + 0.137; a *= 0.52; } return s / 0.96; }
 vec4 deck(vec3 d, vec3 glow){
-  vec2 q = d.xz / (d.y + 0.16) * 0.034 + uWindOff * 0.0016; q += (vec2(fbn(q * 0.6 + 0.31), fbn(q * 0.6 + 0.77)) - 0.5) * 0.11; float n = clamp((fbn(q) - 0.5) * 2.6 + 0.5, 0.0, 1.0); vec2 h = normalize(d.xz + 1e-5) * 0.0055; float a = clamp((fbn(q + h) - 0.5) * 2.6 + 0.5, 0.0, 1.0), b = clamp((fbn(q - h * 2.0) - 0.5) * 2.6 + 0.5, 0.0, 1.0);
-  float lo = 1.0 - uCover * 1.08, c = smoothstep(lo - 0.05, lo + 0.34, n); float relief = clamp(0.5 + (n - a) * 2.4 + (n - b) * 1.5, 0.0, 1.0); float thick = smoothstep(lo, 1.0, n);
-  float hz = exp(-d.y * 2.6); float warm = fbn(d.xz / (d.y + 0.30) * 0.021 + 0.5); vec3 col = glow * mix(vec3(0.72, 0.86, 1.25), vec3(1.45, 0.80, 1.05), smoothstep(0.40, 0.62, warm)) * (0.10 + 1.25 * relief * relief) * (0.55 + 0.95 * hz) * mix(1.0, 0.70, thick); return vec4(col, c * smoothstep(0.0, 0.05, d.y) * 0.96); }
+  vec2 q = d.xz / (d.y + 0.20) * 0.105 + uWindOff * 0.0016; q += (vec2(fbn(q * 0.6 + 0.31), fbn(q * 0.6 + 0.77)) - 0.5) * 0.11; float n = clamp((fbn(q) - 0.5) * 2.6 + 0.5, 0.0, 1.0); vec2 h = normalize(d.xz + 1e-5) * 0.016; float a = clamp((fbn(q + h) - 0.5) * 2.6 + 0.5, 0.0, 1.0), b = clamp((fbn(q - h * 2.0) - 0.5) * 2.6 + 0.5, 0.0, 1.0);
+  float lo = 1.0 - uCover * 1.08, c = smoothstep(lo - 0.04, lo + 0.30, n); float relief = clamp(0.5 + (n - a) * 2.4 + (n - b) * 1.5, 0.0, 1.0); float thick = smoothstep(lo, 1.0, n);
+  float hz = exp(-d.y * 2.6); float warm = fbn(d.xz / (d.y + 0.30) * 0.055 + 0.5); vec3 col = glow * mix(vec3(0.72, 0.86, 1.25), vec3(1.45, 0.80, 1.05), smoothstep(0.40, 0.62, warm)) * (0.12 + 2.3 * relief * relief) * (0.70 + 1.0 * hz) * mix(1.0, 0.70, thick); return vec4(col, c * smoothstep(0.0, 0.05, d.y) * 0.96); }
 void main(){
   float phi = (vUv.x - 0.5) * 2.0 * PI; float v = (vUv.y - 0.5) * 2.0; float el = sign(v) * v * v * PI * 0.5;   // denser rows near the horizon
   vec3 d = vec3(cos(el) * cos(phi), sin(el), cos(el) * sin(phi));

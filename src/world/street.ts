@@ -57,7 +57,7 @@ export function signals(C: Ctx) {
   M.frame(0, 0, 0);
 }
 export function roadSign(C: Ctx, x: number, z: number, q: number, cell: number, size = 0.6, y = 2.2, post = true) {
-  const { M } = C; M.frame(x, SIDEWALK, z, q); M.tint = [1, 1, 1]; if (post) M.tube('metalw', [0, 0, 0], [0, y + size, 0], 0.03, 0.03, 8); const [u0, v0, u1, v1] = rsUV(cell); const s = size / 2; M.quad('rsign', [-s, y, 0.05], [s, y, 0.05], [s, y + size, 0.05], [-s, y + size, 0.05], { uv: [u0, v0, u1, v0, u1, v1, u0, v1], tint: [1.25, 1.25, 1.25] }); const [a0, b0, a1, b1] = rsUV(13); if (cell !== 0 && cell !== 1) M.quad('rsign', [s, y, 0.045], [-s, y, 0.045], [-s, y + size, 0.045], [s, y + size, 0.045], { uv: [a0, b0, a1, b0, a1, b1, a0, b1], tint: [0.6, 0.6, 0.6] }); M.frame(0, 0, 0);
+  const { M } = C; M.frame(x, SIDEWALK, z, q); M.tint = [1, 1, 1]; if (post) M.tube('metalw', [0, 0, 0], [0, y + size, 0], 0.03, 0.03, 8); const [u0, v0, u1, v1] = rsUV(cell); const s = size / 2; M.quad('rsign', [-s, y, 0.05], [s, y, 0.05], [s, y + size, 0.05], [-s, y + size, 0.05], { uv: [u0, v0, u1, v0, u1, v1, u0, v1], tint: [1.25, 1.25, 1.25] }); const [a0, b0, a1, b1] = rsUV(13); if (cell !== 0 && cell !== 1) M.quad('rsign', [s, y, 0.045], [-s, y, 0.045], [-s, y + size, 0.045], [s, y + size, 0.045], { uv: [a0, b0, a1, b0, a1, b1, a0, b1], tint: [0.17, 0.175, 0.18] }); M.frame(0, 0, 0);
 }
 export function furniture(C: Ctx) {
   const r = rng(77);
