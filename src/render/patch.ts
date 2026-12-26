@@ -1,3 +1,4 @@
+import { bitsIn } from './caps';
 import * as THREE from 'three';
 import { G } from './globals';
 import { GLSL_COMMON, GLSL_FOG, GLSL_INDIRECT, GLSL_PROBE, GLSL_WET } from './glsl';
@@ -13,7 +14,7 @@ export function installPatches() {
   const C = THREE.ShaderChunk as Record<string, string>;
 
   // --- outputs -------------------------------------------------------------------------------
-  C.clipping_planes_pars_fragment += /* glsl */`
+  C.clipping_planes_pars_fragment += bitsIn(/* glsl */`
 layout(location = 1) out highp vec4 gNormal;   // oct normal xy, roughness, flags
 layout(location = 2) out highp vec4 gAlbedo;   // sqrt diffuse albedo, material ao
 layout(location = 3) out highp vec4 gSpec;     // sqrt F0, clearcoat
@@ -59,7 +60,7 @@ void personLight(vec3 L, vec3 col, vec3 N, vec3 Ng, vec3 V, vec3 S, vec3 alb, fl
 #endif
 vec3 wpos, wnrm; float gH = -1.0, gPool = 0.0; /* relief of the ground 0..1 and how much water gathers there */ float gLeaf = 1.0; /* 0 where foliage is wood */ float gF0 = 0.0; /* mirror strength of coated glass, 0 = ordinary surface */ float matAO = 1.0; vec4 sunOut = vec4(0.0);
 #endif
-`;
+`);
   C.clipping_planes_fragment += /* glsl */`
 #ifdef STANDARD
   wpos = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;

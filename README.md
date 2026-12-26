@@ -29,6 +29,8 @@ You need a desktop browser with WebGL 2 and a dedicated graphics card for High a
 
 Gamepads and touch screens work too.
 
+**iPads and other tablets.** Safari on an iPad does not offer 32-bit float render targets. The game then keeps the few values that need full precision as integer bits and uses 16-bit floats for everything else. Tablets start on Medium, or Low without a strong graphics chip. High and Ultra can be chosen in the settings, Extreme cannot. If the browser closes the page for lack of memory, the next visit starts on Low with smaller textures.
+
 ## Graphics
 
 | Preset | What it adds |

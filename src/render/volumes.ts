@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { G, MAX_VOLUMES } from './globals';
+import { FloatRT } from './caps';
 import { draw, pass, rt } from './fsq';
 
 export interface Footprint { x0: number; z0: number; x1: number; z1: number }
@@ -12,7 +13,7 @@ export const Under = { value: null as THREE.Texture | null };
 export function bakeHeight(r: THREE.WebGLRenderer, scene: THREE.Scene, rect: { x0: number; z0: number; x1: number; z1: number }, size: number, layer: number, solid: Footprint[] = []) {
   const w = rect.x1 - rect.x0, d = rect.z1 - rect.z0; const top = 120;
   const cam = new THREE.OrthographicCamera(-w / 2, w / 2, d / 2, -d / 2, 1, top + 20); cam.position.set((rect.x0 + rect.x1) / 2, top, (rect.z0 + rect.z1) / 2); cam.up.set(0, 0, -1); cam.lookAt(cam.position.x, 0, cam.position.z); cam.layers.set(layer); cam.updateMatrixWorld(true);
-  const t = rt(size, size, THREE.FloatType, THREE.RedFormat, THREE.NearestFilter, { depthBuffer: true });
+  const t = rt(size, size, FloatRT, THREE.RedFormat, THREE.NearestFilter, { depthBuffer: true });
   const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: `varying float vY; void main(){ vec4 p = vec4(position, 1.0);
     #ifdef USE_INSTANCING
       p = instanceMatrix * p;
@@ -23,10 +24,10 @@ export function bakeHeight(r: THREE.WebGLRenderer, scene: THREE.Scene, rect: { x
   r.setRenderTarget(t); r.clear(); r.render(scene, cam);
   // the same city from just above head height, looking up: where a roof hangs over open ground
   const up = new THREE.OrthographicCamera(-w / 2, w / 2, d / 2, -d / 2, 0.05, 60); up.position.set(cam.position.x, 2.05, cam.position.z); up.up.set(0, 0, 1); up.lookAt(cam.position.x, 100, cam.position.z); up.layers.set(layer); up.updateMatrixWorld(true);
-  const t2 = rt(size >> 1, size >> 1, THREE.FloatType, THREE.RedFormat, THREE.NearestFilter, { depthBuffer: true }); r.setClearColor(0xffffff, 1); r.setRenderTarget(t2); r.clear(); r.render(scene, up); r.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg; r.setClearColor(cc, ca); r.shadowMap.autoUpdate = s;
+  const t2 = rt(size >> 1, size >> 1, FloatRT, THREE.RedFormat, THREE.NearestFilter, { depthBuffer: true }); r.setClearColor(0xffffff, 1); r.setRenderTarget(t2); r.clear(); r.render(scene, up); r.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg; r.setClearColor(cc, ca); r.shadowMap.autoUpdate = s;
   // image rows run bottom-up = +z → flip so v grows with z
-  const f = rt(size, size, THREE.FloatType, THREE.RedFormat, THREE.NearestFilter); const fm = pass(`in vec2 vUv; out vec4 o; uniform sampler2D t; void main(){ o = textureLod(t, vec2(vUv.x, 1.0 - vUv.y), 0.0); }`, { t: { value: t.texture } }); draw(r, fm, f); r.setRenderTarget(null); t.dispose(); fm.dispose(); m.dispose();
-  const g = rt(size >> 1, size >> 1, THREE.FloatType, THREE.RedFormat, THREE.NearestFilter), n = Math.min(solid.length, 120); const um = pass(`in vec2 vUv; out vec4 o; uniform sampler2D t; uniform vec4 uS[120]; uniform int uN; uniform vec4 uR; void main(){ vec2 q = uR.xy + vUv * uR.zw; float b = textureLod(t, vUv, 0.0).r; if (b < 2.4) b = 0.0; for (int i = 0; i < uN; i++) if (all(greaterThan(q, uS[i].xy)) && all(lessThan(q, uS[i].zw))) b = 0.0; o = vec4(b); }`, { t: { value: t2.texture }, uN: { value: n }, uR: { value: new THREE.Vector4(rect.x0, rect.z0, w, d) }, uS: { value: Array.from({ length: 120 }, (_, i) => i < n ? new THREE.Vector4(solid[i].x0, solid[i].z0, solid[i].x1, solid[i].z1) : new THREE.Vector4()) } }); draw(r, um, g); r.setRenderTarget(null); t2.dispose(); um.dispose(); Under.value = g.texture;
+  const f = rt(size, size, FloatRT, THREE.RedFormat, THREE.NearestFilter); const fm = pass(`in vec2 vUv; out vec4 o; uniform sampler2D t; void main(){ o = textureLod(t, vec2(vUv.x, 1.0 - vUv.y), 0.0); }`, { t: { value: t.texture } }); draw(r, fm, f); r.setRenderTarget(null); t.dispose(); fm.dispose(); m.dispose();
+  const g = rt(size >> 1, size >> 1, FloatRT, THREE.RedFormat, THREE.NearestFilter), n = Math.min(solid.length, 120); const um = pass(`in vec2 vUv; out vec4 o; uniform sampler2D t; uniform vec4 uS[120]; uniform int uN; uniform vec4 uR; void main(){ vec2 q = uR.xy + vUv * uR.zw; float b = textureLod(t, vUv, 0.0).r; if (b < 2.4) b = 0.0; for (int i = 0; i < uN; i++) if (all(greaterThan(q, uS[i].xy)) && all(lessThan(q, uS[i].zw))) b = 0.0; o = vec4(b); }`, { t: { value: t2.texture }, uN: { value: n }, uR: { value: new THREE.Vector4(rect.x0, rect.z0, w, d) }, uS: { value: Array.from({ length: 120 }, (_, i) => i < n ? new THREE.Vector4(solid[i].x0, solid[i].z0, solid[i].x1, solid[i].z1) : new THREE.Vector4()) } }); draw(r, um, g); r.setRenderTarget(null); t2.dispose(); um.dispose(); Under.value = g.texture;
   G.uHeightTex.value = f.texture; G.uHeightRect.value.set(rect.x0, rect.z0, 1 / w, 1 / d); return f;
 }
 

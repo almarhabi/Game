@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bitsIn } from './caps';
 /** Fullscreen-pass helper: one shared triangle, raw GLSL3 shaders. */
 const geo = new THREE.BufferGeometry();
 geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -10,7 +11,7 @@ export const FS_VERT = /* glsl */`in vec3 position; out vec2 vUv; void main(){ v
 const PRE = `precision highp float; precision highp int; precision highp sampler2D; precision highp sampler3D; precision highp samplerCube; precision highp usampler2D; precision highp isampler2D;\n`;
 
 export function pass(frag: string, uniforms: Record<string, THREE.IUniform>, defines: Record<string, any> = {}, extra: Partial<THREE.ShaderMaterialParameters> = {}) {
-  const m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FS_VERT, fragmentShader: PRE + frag, uniforms, defines, depthTest: false, depthWrite: false, ...extra });
+  const m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FS_VERT, fragmentShader: PRE + bitsIn(frag), uniforms, defines, depthTest: false, depthWrite: false, ...extra });
   m.onBeforeCompile = () => { /* no shared patching for post passes */ };
   m.customProgramCacheKey = () => 'fsq';
   return m;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { G } from './globals';
 import { draw, pass, rt } from './fsq';
+import { BITS, CAPS, bitsOut } from './caps';
 
 const ATMO = /* glsl */`
 #define PI 3.141592653589793
@@ -191,7 +192,7 @@ export class Sky {
     const cut = THREE.MathUtils.smoothstep(this.sunDir.y, -0.012, 0.012); T.multiplyScalar(cut);
   }
 
-  update(dt: number, full = false) {
+  update(dt: number, full = false) { this.ambientPoll();
     const U = this.U; U.uHaze.value = this.haze; U.uCover.value = this.cover; U.uCloudDensity.value = this.density; U.uHigh.value = this.high;
     const night = THREE.MathUtils.smoothstep(-this.sunDir.y, 0.02, 0.16); G.uNight.value = night; U.uNightB.value = 2.2e-5 + night * 3.2e-4; U.uCityGlow.value = 0.0026 * night * (0.6 + this.cover);
     this.du.uStars.value = THREE.MathUtils.smoothstep(-this.sunDir.y, 0.08, 0.25) * 0.55;
@@ -212,14 +213,21 @@ export class Sky {
     if (this.envDirty) { this.envDirty = false; this.ambient(full); this.updateEnv(); }
   }
   /** Cosine-weighted irradiance of the upper hemisphere (sky + clouds), read back without stalling except on the first frame. */
-  private ambRT = rt(1, 1, THREE.FloatType); private ambM = pass(`in vec2 vUv; out vec4 o; uniform sampler2D tS; ${SKY_LOOKUP}
-    void main(){ vec3 s = vec3(0.0); for (int i = 0; i < 96; i++) { float u = (float(i) + 0.5) / 96.0, a = float(i) * 2.39996323; float r = sqrt(u); vec3 d = vec3(cos(a) * r, sqrt(1.0 - u), sin(a) * r); s += min(textureLod(tS, skyUV(d), 0.0).rgb, vec3(60.0)); } o = vec4(s / 96.0 * 3.14159265, 1.0); }`, { tS: { value: null } }); private ambBuf = new Float32Array(4); private ambBusy = false; private ambFirst = true;
+  private ambRT = rt(1, 1, BITS.type, BITS.format, THREE.NearestFilter, BITS.opt); private ambM = pass(bitsOut(`in vec2 vUv; out vec4 o; uniform sampler2D tS; ${SKY_LOOKUP}
+    void main(){ vec3 s = vec3(0.0); for (int i = 0; i < 96; i++) { float u = (float(i) + 0.5) / 96.0, a = float(i) * 2.39996323; float r = sqrt(u); vec3 d = vec3(cos(a) * r, sqrt(1.0 - u), sin(a) * r); s += min(textureLod(tS, skyUV(d), 0.0).rgb, vec3(60.0)); } o = vec4(s / 96.0 * 3.14159265, 1.0); }`), { tS: { value: null } }); private ambBuf = new Float32Array(4); private ambBusy = false; private ambFirst = true;
   private setAmb() { const b = this.ambBuf; if (!(b[0] >= 0)) return; const a = G.uSkyAmb.value; a.set(b[0], b[1], b[2]); const s = G.uSunColor.value, y = Math.max(G.uSunDir.value.y, 0); G.uGroundBounce.value.set((s.r * y + a.x) * 0.21, (s.g * y + a.y) * 0.19, (s.b * y + a.z) * 0.16); }
   private ambient(sync: boolean) {
     this.ambM.uniforms.tS.value = this.b.texture; draw(this.r, this.ambM, this.ambRT);
-    if (sync || this.ambFirst) { this.ambFirst = false; this.r.readRenderTargetPixels(this.ambRT, 0, 0, 1, 1, this.ambBuf); this.setAmb(); }
+    if (sync || this.ambFirst) { this.ambFirst = false; if (CAPS.float) this.r.readRenderTargetPixels(this.ambRT, 0, 0, 1, 1, this.ambBuf); else { const g = this.readBits(); g.readPixels(0, 0, 1, 1, g.RGBA_INTEGER, g.UNSIGNED_INT, this.ambBits); this.r.setRenderTarget(null); } this.setAmb(); }
+    else if (!CAPS.float) this.ambientBits();
     else if (!this.ambBusy) { this.ambBusy = true; this.r.readRenderTargetPixelsAsync(this.ambRT, 0, 0, 1, 1, this.ambBuf).then(() => { this.ambBusy = false; this.setAmb(); }).catch(() => { this.ambBusy = false; }); }
   }
+  /* three reads back floats only; the integer copy of the same bits is fetched by hand, through a buffer so that nothing waits for the GPU */
+  private ambBits = new Uint32Array(this.ambBuf.buffer); private pbo: WebGLBuffer | null = null; private fence: WebGLSync | null = null;
+  private readBits() { const g = this.r.getContext() as WebGL2RenderingContext; this.r.setRenderTarget(this.ambRT); return g; }
+  private ambientBits() { if (this.fence) return; const g = this.readBits(); this.pbo ??= g.createBuffer(); g.bindBuffer(g.PIXEL_PACK_BUFFER, this.pbo); g.bufferData(g.PIXEL_PACK_BUFFER, 16, g.STREAM_READ); g.readPixels(0, 0, 1, 1, g.RGBA_INTEGER, g.UNSIGNED_INT, 0); g.bindBuffer(g.PIXEL_PACK_BUFFER, null); this.r.setRenderTarget(null); this.fence = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); }
+  /** Picks the reading up in a later frame, once the GPU has got that far. */
+  private ambientPoll() { if (!this.fence) return; const g = this.r.getContext() as WebGL2RenderingContext, s = g.clientWaitSync(this.fence, 0, 0); if (s === g.TIMEOUT_EXPIRED) return; g.deleteSync(this.fence); this.fence = null; if (s === g.WAIT_FAILED) return; g.bindBuffer(g.PIXEL_PACK_BUFFER, this.pbo); g.getBufferSubData(g.PIXEL_PACK_BUFFER, 0, this.ambBits); g.bindBuffer(g.PIXEL_PACK_BUFFER, null); this.setAmb(); }
   updateEnv() {
     const k = this.du.uK.value; this.du.uK.value = 1;
     const s = this.r.shadowMap.autoUpdate; this.r.shadowMap.autoUpdate = false;
