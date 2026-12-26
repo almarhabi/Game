@@ -1,0 +1,53 @@
+name: Build and deploy the game
+
+# Every push builds the game. Only the main branch is put online with GitHub Pages.
+# One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Check the size
+        run: |
+          mb=$(du -sm dist | cut -f1)
+          echo "The game is ${mb} MB" >> "$GITHUB_STEP_SUMMARY"
+          test -f dist/index.html -a -f dist/pack/index.json
+          test "$mb" -lt 1000 # GitHub Pages takes at most 1 GB
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5
