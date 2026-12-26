@@ -79,7 +79,7 @@ function bin(C: Ctx, x: number, z: number, big: boolean) { const { M } = C; M.fr
 /** kind 0 is a palm, 1 to 3 the broadleaf trees */
 /** A buried spot in the corner of the pit, aimed up the trunk into the crown. */
 function uplight(C: Ctx, x: number, y: number, z: number, kind: number) {
-  const { M } = C, id = Math.abs(Math.round(x * 1.3) * 7 + Math.round(z * 0.7) * 3), st = Math.abs(Math.round(x / 100) * 2 + Math.round(z / 90)); const sx = id % 2 ? 1 : -1, sz = id % 4 > 1 ? 1 : -1, lx = x + sx * 0.4, lz = z + sz * 0.4; const [hex, c] = ([[0xffd3a0, [1, 0.80, 0.52]], [0x7fe9ff, [0.35, 0.92, 1]], [0xffd3a0, [1, 0.80, 0.52]], [0xff7fc0, [1, 0.34, 0.70]], [0xb9a0ff, [0.62, 0.45, 1]]] as [number, [number, number, number]][])[kind ? 0 : (st + (id % 7 === 0 ? 1 : 0)) % 5];
+  const { M } = C, id = Math.abs(Math.round(x * 1.3) * 7 + Math.round(z * 0.7) * 3), st = Math.abs(Math.round(x / 100) * 2 + Math.round(z / 90)); const sx = id % 2 ? 1 : -1, sz = id % 4 > 1 ? 1 : -1, lx = x + sx * 0.4, lz = z + sz * 0.4; const [hex, c] = ([[0xffd3a0, [1, 0.80, 0.52]], [0xa6ecfa, [0.35, 0.92, 1]], [0xffd3a0, [1, 0.80, 0.52]], [0xffa0cc, [1, 0.34, 0.70]], [0xc9b8ff, [0.62, 0.45, 1]]] as [number, [number, number, number]][])[kind ? 0 : (st + (id % 7 === 0 ? 1 : 0)) % 5];
   M.tint = [0.2, 0.2, 0.21]; M.tube('metald', [lx, y - 0.02, lz], [lx, y + 0.075, lz], 0.10, 0.10, 14); M.tint = c; M.tube('neon', [lx, y + 0.07, lz], [lx, y + 0.08, lz], 0.072, 0.072, 14); M.tint = [1, 1, 1];
   C.lamp(lx, y + 0.12, lz, hex, kind ? 5 : 7.5, kind ? 10 : 12, { dir: [-sx * 0.03, 1, -sz * 0.03], inner: 0.95, outer: 0.70, size: 1.9 });
 }

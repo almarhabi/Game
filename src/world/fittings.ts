@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { hook } from '../render/patch';
 import type { Ctx } from './buildings';
 import type { Kit } from './detail';
+import { wrapMaterial } from './print';
 import { BLOCKS, SIDEWALK } from './layout';
 import { type Mesher, pick, rng } from './mesher';
 import type { Site } from './neon';
@@ -38,6 +39,7 @@ function stickerTex() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 export function fittingMaterials(M: Record<string, THREE.Material>) {
+  M.wrap = wrapMaterial();
   const m = new THREE.MeshStandardMaterial({ map: stickerTex(), roughness: 0.55, vertexColors: true, color: 0xb8b4ac }); m.name = 'stickers'; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4; M.stickers = hook(m, { key: 'stickers', surface: '{ if (diffuseColor.a < 0.5) discard; float n = texture2D(uNoise, wpos.xy * 7.0 + wpos.z * 7.0).r, n2 = texture2D(uNoise, wpos.zy * 1.7 + wpos.x * 1.7).g; if (n * 0.6 + n2 * 0.4 > 0.70) discard; diffuseColor.rgb *= 0.55 + 0.6 * n2; }' });
   const tac = new THREE.MeshStandardMaterial({ color: 0xb98a18, roughness: 0.62, vertexColors: true }); tac.name = 'tactile'; tac.polygonOffset = true; tac.polygonOffsetFactor = -1; tac.polygonOffsetUnits = -2; M.tactile = hook(tac, { key: 'tactile', surface: `{ float px = max(fwidth(wpos.x), fwidth(wpos.z)), nr = clamp(1.3 - px * 45.0, 0.0, 1.0); vec2 t = abs(fract(wpos.xz / 0.4) - 0.5); float j = step(0.49, max(t.x, t.y)); vec2 d = fract(wpos.xz / 0.0667) - 0.5; float l = length(d); float e = smoothstep(0.42, 0.34, l) - smoothstep(0.30, 0.22, l); vec3 n3 = vec3(d.x, 0.0, d.y) / max(l, 1e-3) * e * 0.9 * nr; normal = normalize(normal + (viewMatrix * vec4(n3, 0.0)).xyz); float n = texture2D(uNoise, wpos.xz * 0.9).r * 0.5 + texture2D(uNoise, wpos.xz * 5.0).g * 0.5; float top = smoothstep(0.36, 0.28, l); diffuseColor.rgb = mix(diffuseColor.rgb * (0.45 + 0.8 * n), vec3(0.17, 0.165, 0.155), smoothstep(0.50, 0.62, n) * (0.45 + 0.4 * top * nr)); diffuseColor.rgb *= 1.0 - 0.6 * j * nr; roughnessFactor = mix(roughnessFactor, 0.2, uWet * 0.6); }` });
 }

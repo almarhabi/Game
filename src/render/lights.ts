@@ -33,7 +33,7 @@ export class LightGrid {
       const bx = l.room >= 0 ? this.rooms[l.room] : null; /* lamps indoors only light their own room */ const x0 = Math.max(0, Math.floor(((bx ? Math.max(cx - r, bx.min.x) : cx - r) - ox) / S)), x1 = Math.min(N - 1, Math.floor(((bx ? Math.min(cx + r, bx.max.x) : cx + r) - ox) / S)), z0 = Math.max(0, Math.floor(((bx ? Math.max(cz - r, bx.min.z) : cz - r) - oz) / S)), z1 = Math.min(N - 1, Math.floor(((bx ? Math.min(cz + r, bx.max.z) : cz + r) - oz) / S));
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
         const wx = ox + (x + 0.5) * S - cx, wz = oz + (z + 0.5) * S - cz; if (wx * wx + wz * wz > (r + S * 0.75) ** 2) continue;
-        const c = z * N + x, q = c * K, dd = (ox + (x + 0.5) * S - l.pos.x) ** 2 + (oz + (z + 0.5) * S - l.pos.z) ** 2, p = lum / Math.max(dd, 6); let k = this.cnt[c]; if (k >= K) { if (p <= this.pow[q + K - 1]) continue; k = K - 1; } else this.cnt[c] = k + 1; while (k > 0 && this.pow[q + k - 1] < p) { this.pow[q + k] = this.pow[q + k - 1]; this.grid[q + k] = this.grid[q + k - 1]; k--; } this.pow[q + k] = p; this.grid[q + k] = i + 1; }
+        const c = z * N + x, q = c * K, dd = (ox + (x + 0.5) * S - l.pos.x) ** 2 + (oz + (z + 0.5) * S - l.pos.z) ** 2, p = lum / Math.max(dd, 6) * (bx ? 4 : 1); let k = this.cnt[c]; if (k >= K) { if (p <= this.pow[q + K - 1]) continue; k = K - 1; } else this.cnt[c] = k + 1; while (k > 0 && this.pow[q + k - 1] < p) { this.pow[q + k] = this.pow[q + k - 1]; this.grid[q + k] = this.grid[q + k - 1]; k--; } this.pow[q + k] = p; this.grid[q + k] = i + 1; }
     }
     this.tex.needsUpdate = true; this.gtex.needsUpdate = true;
   }
