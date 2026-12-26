@@ -13,7 +13,7 @@ npm run dev        # then open http://localhost:5173
 
 For a production copy, run `npm run build` and then `npm run preview`. The `dist` folder is a static site that works from any web server and any sub-path.
 
-You need a desktop browser with WebGL 2 and a dedicated graphics card for High and above. The first load is about 165 MB.
+You need a desktop browser with WebGL 2 and a dedicated graphics card for High and above. The city needs about 140 MB before it starts; another 90 MB of people arrives while you play.
 
 ## Controls
 

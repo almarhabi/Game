@@ -40,5 +40,16 @@ export class Assets {
       im.close(); const t = new THREE.DataArrayTexture(o, W, H, N); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.NearestFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t as THREE.Texture; });
     return this.track(Promise.all([c, d]));
   }
-  model(name: string): Promise<GLTF> { let p = this.mc.get(name); if (!p) { p = this.track(this.gltfFile(new URL(`assets/models/${name}.glb`, 'http://x/').pathname.slice(1))); this.mc.set(name, p); } return p; }
+  /** Phones and the lighter presets keep people's textures at half size: a quarter of the graphics memory. */
+  lite = false;
+  model(name: string): Promise<GLTF> {
+    let p = this.mc.get(name); if (p) return p; const person = name.startsWith('p_'), f = this.gltfFile(new URL(`assets/models/${name}.glb`, 'http://x/').pathname.slice(1));
+    // walkers arrive while the player is already in the city, so they never hold up the start
+    p = person ? f.then(g => { if (this.lite) halve(g); return g; }) : this.track(f); this.mc.set(name, p); return p;
+  }
+}
+
+/** Drops the largest mip level of every compressed texture in a model, before anything has been sent to the graphics card. */
+function halve(g: GLTF) {
+  const seen = new Set<any>(); g.scene.traverse((o: any) => { for (const m of o.isMesh ? [o.material].flat() : []) for (const t of Object.values(m) as any[]) if (t?.isCompressedTexture && !seen.has(t)) { seen.add(t); if (t.mipmaps.length < 4 || t.mipmaps[0].width < 1024) continue; t.mipmaps.shift(); t.image.width = t.mipmaps[0].width; t.image.height = t.mipmaps[0].height; } });
 }
