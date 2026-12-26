@@ -76,9 +76,9 @@ export class Crowd {
 
   /* ---------- casting ---------- */
   private pick<T>(w: [T, number][]): T { let k = this.r() * w.reduce((s, e) => s + e[1], 0); for (const [v, p] of w) if ((k -= p) <= 0) return v; return w[0][0]; }
-  private man() { return this.pick<string>([['thobe_a', 9], ['thobe_b', 9], ['thobe_c', 7], ['suit', 5], ['casual', 5], ['elder', 4], ['cap', 4], ['denim', 4], ['hoodie', 3], ['track', 4], ['jacket', 3], ['knit', 2], ['worker', 2.5], ['carpenter', 1.2], ['courier', 2.5]]); }
-  private woman() { return this.pick<string>([['abaya_a', 9], ['niqab', 7], ['abaya_b', 9], ['blazer', 3.5], ['cardigan', 3.5]]); }
-  private youth() { return this.pick<string>([['denim', 3], ['hoodie', 3], ['track', 3], ['casual', 2], ['thobe_c', 3], ['jacket', 2]]); }
+  private man() { return this.pick<string>([['thobe_a', 9], ['thobe_b', 9], ['thobe_c', 7], ['suit', 5], ['casual', 5], ['elder', 4], ['cap', 4], ['denim', 4], ['hoodie', 3], ['track', 4], ['jacket', 3], ['knit', 2], ['worker', 2.5], ['carpenter', 1.2], ['courier', 2.5], ['bizm', 3], ['bizd', 3], ['hood', 3], ['vest', 3], ['argyle', 3]]); }
+  private woman() { return this.pick<string>([['abaya_a', 9], ['niqab', 7], ['abaya_b', 9], ['blazer', 3.5], ['cardigan', 3.5], ['bizf', 3]]); }
+  private youth() { return this.pick<string>([['denim', 3], ['hoodie', 3], ['track', 3], ['casual', 2], ['thobe_c', 3], ['jacket', 2], ['hood', 3], ['argyle', 2]]); }
   private party(): string[] { const late = this.hour > 22.7 || this.hour < 7, k = this.r(); if (k < 0.50) return [this.r() < 0.64 ? this.man() : this.woman()]; if (k < 0.62) return [this.pick([['thobe_a', 3], ['thobe_b', 3], ['thobe_c', 2], ['suit', 1]] as [string, number][]), this.pick([['abaya_a', 3], ['niqab', 3], ['abaya_b', 2]] as [string, number][])]; if (k < 0.72) return [this.woman(), this.woman()]; if (k < 0.84 || late) return this.r() < 0.5 ? [this.youth(), this.youth()] : this.r() < 0.6 ? [this.man(), this.man()] : [this.youth(), this.youth(), this.youth()]; if (k < 0.93) return [this.r() < 0.6 ? this.woman() : this.man(), this.r() < 0.5 ? 'girl' : 'boy']; return [this.pick([['thobe_a', 1], ['thobe_b', 1], ['casual', 1]] as [string, number][]), this.pick([['abaya_a', 1], ['niqab', 1], ['abaya_b', 1]] as [string, number][]), this.r() < 0.5 ? 'girl' : 'boy']; }
   /** What people carry follows who they are. The left hand is preferred so that an umbrella fits in the right. */
   private kit(d: Ped) {

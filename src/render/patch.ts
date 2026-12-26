@@ -43,6 +43,20 @@ vec4 paneTrace(vec3 p, vec3 r){
   return vec4(0.0); }
 #endif
 #endif
+#ifdef PERSON
+/** People: how much of the surface is skin, hair and wet (eyes, teeth); set from the character's surface map. */
+float gSkin = 0.0, gHair = 0.0, gWetE = 0.0;
+/** One lamp on a person. Skin lets light in: red travels furthest, so it creeps past the terminator and ignores the finest relief. Hair shines along the strand, cloth has a soft nap at its edges. */
+void personLight(vec3 L, vec3 col, vec3 N, vec3 Ng, vec3 V, vec3 S, vec3 alb, float rough, inout vec3 dif, inout vec3 spc){
+  float nl = dot(N, L), ng = dot(Ng, L), nv = clamp(dot(N, V), 0.001, 1.0); vec3 H = normalize(L + V); float nh = clamp(dot(N, H), 0.0, 1.0), lh = clamp(dot(L, H), 0.02, 1.0), nc = clamp(nl, 0.0, 1.0); float cloth = clamp(1.0 - gSkin - gHair, 0.0, 1.0);
+  vec3 w = vec3(0.36, 0.14, 0.08) * gSkin, ns = mix(vec3(nl), vec3(ng), vec3(0.72, 0.42, 0.26) * gSkin); vec3 d = pow(clamp((ns + w) / (1.0 + w), 0.0, 1.0), 1.0 + w * 1.2); d = mix(d, vec3(clamp(nl * 0.72 + 0.28, 0.0, 1.0)) * smoothstep(-0.35, 0.25, ng), gHair);
+  float edge = pow(1.0 - nv, 3.0); d += cloth * edge * 0.55 * clamp(nl * 0.7 + 0.3, 0.0, 1.0); dif += col * alb * RECIPROCAL_PI * d;
+  float F = pow(1.0 - lh, 5.0);
+  { float a = rough * rough, a2 = a * a, q = nh * nh * (a2 - 1.0) + 1.0, s = a2 / (max(0.1, lh * lh) * (rough * 4.0 + 2.0) * q * q); if (gSkin > 0.02) { float r2 = max(rough * 0.52, 0.16), b = r2 * r2, b2 = b * b, k = nh * nh * (b2 - 1.0) + 1.0; s = mix(s, s * 0.80 + 0.26 * b2 / (max(0.1, lh * lh) * (r2 * 4.0 + 2.0) * k * k), gSkin); }
+    spc += col * nc * RECIPROCAL_PI * s * 0.25 * 4.0 * mix(0.028, 1.0, F) * (1.0 - gHair) * mix(1.0, 0.75, cloth); }
+  if (gHair > 0.02) { float up = clamp(nl * 0.8 + 0.25, 0.0, 1.0) * smoothstep(-0.2, 0.2, ng); vec3 t1 = normalize(S - N * 0.10), t2 = normalize(S + N * 0.16); float a = dot(t1, H), b = dot(t2, H); float s1 = pow(max(1.0 - a * a, 0.0), 46.0), s2 = pow(max(1.0 - b * b, 0.0), 9.0); spc += col * up * gHair * (s1 * 0.045 + s2 * alb * 0.42); }
+}
+#endif
 vec3 wpos, wnrm; float gH = -1.0, gPool = 0.0; /* relief of the ground 0..1 and how much water gathers there */ float gLeaf = 1.0; /* 0 where foliage is wood */ float gF0 = 0.0; /* mirror strength of coated glass, 0 = ordinary surface */ float matAO = 1.0; vec4 sunOut = vec4(0.0);
 #endif
 `;
@@ -186,6 +200,9 @@ vec3 geometryClearcoatNormal = vec3( 0.0 );
   }
   {
     ivec2 cell; int id;
+    #ifdef PERSON
+      vec3 pFlat = normalize(nonPerturbedNormal), pStrand; { vec3 u = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); pStrand = normalize(u - geometryNormal * dot(u, geometryNormal) + 1e-4); }
+    #endif
     #ifdef LAMP_SH
       lampN = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz); if (dot(lampN, cameraPosition - wpos) < 0.0) lampN = -lampN;
     #endif
@@ -194,6 +211,9 @@ vec3 geometryClearcoatNormal = vec3( 0.0 );
       vec3 Lw; vec3 col = evalLight(id, wpos, rVol, Lw);
       if (max(col.r, max(col.g, col.b)) < 1e-6) continue;
       directLight.direction = normalize((viewMatrix * vec4(Lw, 0.0)).xyz); directLight.color = col;
+      #ifdef PERSON
+      if (gWetE < 0.5) { personLight(directLight.direction, col, geometryNormal, pFlat, geometryViewDir, pStrand, material.diffuseContribution, material.roughness, reflectedLight.directDiffuse, reflectedLight.directSpecular); continue; }
+      #endif
       RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
     }
   }

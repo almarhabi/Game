@@ -6,10 +6,10 @@ from mathutils.bvhtree import BVHTree
 logging.disable(50); src, out, name = sys.argv[-3:]
 CARS = {
  'sedan': dict(f='4e261bd2d93a438ebdabf8cc6b41cf58', rot=-90, scale=1.0, wheels=['mmGroup114','mmGroup115','mmGroup119','mmGroup12[3478]','mmGroup13[237]','mmGroup14[126]','mmGroup086','mmGroup074','mmGroup168','mmGroup169','mmGroup17[0-2]','mmGroup19[0-9]','mmGroup20[0-3]','mmGroup21[1-7]'],
-   kill=['mmGroup72','mmGroup73','mmGroup89','mmGroup75'], killbox=[('mmGroup156',0,.12,-9,9,.9,1.2,.2)],
+   kill=['mmGroup72','mmGroup73','mmGroup89','mmGroup75','mmGroup156'], killbox=[],
    obj={'mmGroup1':'chrome','mmGroup8':'mesh','mmGroup71':'plate','mmGroup(5|112|7[6-9]|88|15[45]|159|167)':'paint','Tube01[67]':'paint','default':'paint','069':'paint','mmGroup9[0-7]':'glass','mmGroup1(10|73)':'lens','mmGroup16[24]':'headlight','mmGroup156':'chrome','mmGroup8[234]':'lampinner','mmGroup(8[57]|166)':'tail','taillight_(7|009)':'tail','taillight_(8|010)':'chrome','mmGroup80':'plastic','mmGroup15[0-3]':'black','mmGroup98':'dash','mmGroup99':'gloss','mmGroup100':'steer','mmGroup101':'dash','mmGroup102':'dash','mmGroup10[34]':'doorcard','mmGroup105':'carpet','mmGroup106':'gauge','mmGroup107':'headliner','mmGroup10[89]':'leather','6':'under','067':'under','068':'under','mmGroup(7|9|001|11|1[2-7]|3|4)$':'black'},
    default='plastic', wheelmat={'028089177':'tyre','wheel':'rim'}, cabin=['mmGroup98','mmGroup99','mmGroup10[1-9]'], steer=['mmGroup100'], door=['mmGroup155','mmGroup152','mmGroup96','mmGroup77'], doorsplit=['mmGroup104'], wipers=['mmGroup80']),
- 'saloon': dict(f='55aa80115ee04aa79c802f3baf454326', rot=180, scale=.93, wheelsplit=['front right','rear right'], kill=[], killbox=[('malibu body_malibuchrome',.86,9,-1.6,1.9,.55,.95,.10),('malibu body_malibuchrome',0,.9,-9,-2.2,.75,1.2,.13),('malibu body_malibu_black',.86,9,-1.6,1.9,.55,.95,.10),('malibu body_malibuchrome',0,.12,2.2,9,.5,.9,.3),('malibu body_malibupaint',.86,9,-1.6,1.9,.55,.95,.09)],
+ 'saloon': dict(f='55aa80115ee04aa79c802f3baf454326', rot=180, scale=.93, wheelsplit=['front right','rear right'], kill=[], killbox=[('malibu body_malibuchrome',.86,9,-1.6,1.9,.55,.95,.10),('malibu body_malibuchrome',0,.9,-9,-2.2,.75,1.2,.13),('malibu body_malibu_black',.86,9,-1.6,1.9,.55,.95,.10),('malibu body_malibuchrome',0,.12,2.2,9,.5,.9,.3),('malibu body_malibupaint',.86,9,-1.6,1.9,.55,.95,.09),('malibu body_malibu_black',0,.13,2.1,9,.72,1.2,.24)],
    mat={'malibuchrome':'chrome','malibu_blackmetal':'black','malibupaint':'paint','malibuleather':'seat','malibured':'tail','tled':'tail','malibu_rim':'rim','material':'headlight','malibuorange':'indicator','malibuglass':'glass'}, wheelmat={'chrome':'rim','black':'black','white':'rim','tyre':'tyre'}, default='black', cabinmat=['malibuleather']),
  'suv': dict(f='e0bb09118ab84fe0a0530bd0df2fd74a', rot=180, scale=1/30.2, wheelsplit=['LP Tyre'], kill=['Text002','Block 005','Blocker'], killbox=[], mat={'Car_Body':'tex_body','Ligths':'tex_lights','Car_Bottom':'tex_bottom','Glass':'glass'}, wheelmat={'Tire':'tex_wheel'}, default='black'),
  'coupe': dict(f='9363e93183274ea1bad403ea6fe3ee79', rot=180, scale=1.0, wheelsplit=['Object_3','Object_6','Object_8','Object_9','Object_24','Object_25','Object_26'], kill=[], killbox=[],
@@ -151,13 +151,22 @@ if name != 'suv':
     cen = {}
     for node, L in B.items():
         c, lo, hi = center(L); org = c if node.startswith('wheel') else np.zeros(3); cen[node] = org; by = {}
-        for x in L: by.setdefault('rim' if x[0] == 'caliper' else 'black' if x[0] in ('mesh', 'plastic') and node == 'body' else 'headlight' if x[0] == 'lampinner' else x[0], []).append(x)
-        if node == 'body': by.pop('lens', None); by.pop('under', None) if name == 'coupe' else None
-        W8 = {'paint': 2.2, 'glass': 1.5, 'tyre': .5, 'chrome': .7, 'black': .6}; tot = sum(sum(len(x[1]) for x in l) * W8.get(m, 1) for m, l in by.items()); budget = 15000 if node == 'body' else 1500; objs = []
+        cover = node == 'body' and any(x[0] == 'lens' for x in L)
+        for x in L:
+            m, P, N, UV, src = x
+            if node == 'body' and cover and m in ('headlight', 'lampinner'): continue
+            if node == 'body' and m == 'lens': # clear covers carry the traced lamp interior: white in front, red behind
+                f = P.mean(1)[:, 1] > 0
+                for k, q in (('headlight', f), ('tail', ~f)):
+                    if q.any(): by.setdefault(k, []).append((k, P[q], N[q], UV[q], src))
+                continue
+            by.setdefault('black' if m in ('mesh', 'plastic') and node == 'body' else m, []).append(x)
+        if node == 'body': by.pop('under', None) if name == 'coupe' else None
+        W8 = {'paint': 2.2, 'glass': 1.5, 'tyre': .5, 'chrome': .7, 'black': .6}; tot = sum(sum(len(x[1]) for x in l) * W8.get(m, 1) for m, l in by.items()); budget = 40000 if node == 'body' else 4200; objs = []
         for m, l in by.items():
             P = np.concatenate([x[1] for x in l]).reshape(-1, 3) - org; n = len(P) // 3; q = np.round(P * 5000).astype(np.int64); u, idx, inv = np.unique(q, axis=0, return_index=True, return_inverse=True); F = inv.reshape(-1, 3); F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]
             me = bpy.data.meshes.new(m); me.from_pydata(P[idx].tolist(), [], F.tolist()); me.validate(); me.materials.append(mats.get(m) or material(m, None)); o = bpy.data.objects.new(m, me); bpy.context.scene.collection.objects.link(o)
-            r = min(1, max(150, budget * n * W8.get(m, 1) / tot) / max(len(F), 1))
+            r = min(1, max(400, budget * n * W8.get(m, 1) / tot) / max(len(F), 1))
             if r < 1: d = o.modifiers.new('d', 'DECIMATE'); d.ratio = r; d.use_collapse_triangulate = True
             objs.append(o)
         bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); PP = []; NN = []; MI = []; names = []

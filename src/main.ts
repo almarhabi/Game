@@ -52,7 +52,8 @@ export class Game {
   private pick(q: string): string {
     if (q !== 'auto' && QUALITY[q]) return q; if (!this.pl) return 'high'; const n = this.gpu(), touch = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
     if (/swiftshader|llvmpipe|software|basic render/i.test(n)) return 'low'; if (/RTX\s*(30[789]|40[678]|50[678])|RX\s*(6[89]|7[89]|90)\d\d|M\d (Max|Ultra)/i.test(n)) return 'ultra';
-    if (touch) return /Apple|Adreno.{0,8}(7[3-9]|8)\d|Immortalis|Mali-G7[1-9]|Xclipse/i.test(n) ? 'medium' : 'low';
+    if (/RTX|RX\s*\d{4}|Arc.{0,6}[AB]\d{3}|M\d Pro|GTX 1[06][678]\d/i.test(n)) return 'ultra';
+    if (touch) return /Apple|Adreno.{0,8}(7[3-9]|8)\d|Immortalis|Mali-G7[1-9]|Xclipse/i.test(n) ? 'high' : 'medium';
     // browsers hide or shorten many names, so an unknown desktop card starts at High and steps down only if it has to
     if (/Intel.{0,24}(HD|UHD) Graphics|Radeon\(TM\) (R\d|Vega \d) Graphics|GTX [4-9]\d\d|GT \d{3,4}|MX\d{3}/i.test(n)) return 'medium'; return 'high';
   }
@@ -157,9 +158,9 @@ export class Game {
     if (ms > 400) return; const F = this.frames; F.push(ms); if ((this.meterT += ms) > 500) { this.meterT = 0; const l = F.slice(-30), a = l.reduce((x, y) => x + y, 0) / l.length; this.ui.fps(`${(1000 / a).toFixed(0)} fps, ${this.pl.w}×${this.pl.h} → ${this.pl.ow}×${this.pl.oh}`); }
     if (F.length < 80) return; const a = [...F].sort((x, y) => x - y)[F.length >> 1]; F.length = 0; if (!this.save.settings.dynamic || this.ui.open || this.state !== 'play') return; const p = this.pl; this.capT -= 1;
     if (this.trial) { const t = this.trial; this.trial = null; if (a > t.ms * 0.93) { p.scaleMul = t.from; this.fixed = true; this.resize(); return; } }
-    if (a > 34 && p.scaleMul > 0.66 && !this.fixed) { this.trial = { ms: a, from: p.scaleMul }; this.cap = Math.max(0.65, p.scaleMul - 0.12); this.capT = 25; p.scaleMul = this.cap; this.resize(); }
-    else if (a > 46 && (p.scaleMul < 0.67 || this.fixed) && this.save.settings.quality === 'auto') { if (++this.slow < 3) return; this.slow = 0; const L = ['low', 'medium', 'high', 'ultra'], i = L.indexOf(this.preset); if (i > 0) { this.preset = L[i - 1]; p.scaleMul = 1; this.fixed = false; this.trial = null; p.setQuality(QUALITY[this.preset]); this.resize(); this.populate(); } }
-    else { this.slow = 0; if (a < 21 && p.scaleMul < 0.99 && (p.scaleMul + 0.12 <= this.cap + 0.001 || this.capT <= 0)) { this.cap = Math.min(1, p.scaleMul + 0.12); p.scaleMul = this.cap; this.resize(); } }
+    const floor = 0.82; if (a > 36 && p.scaleMul > floor + 0.01 && !this.fixed) { this.trial = { ms: a, from: p.scaleMul }; this.cap = Math.max(floor, p.scaleMul - 0.09); this.capT = 25; p.scaleMul = this.cap; this.resize(); }
+    else if (a > (this.preset === 'medium' ? 75 : 50) && (p.scaleMul < floor + 0.02 || this.fixed) && this.save.settings.quality === 'auto') { if (++this.slow < 3) return; this.slow = 0; const L = ['low', 'medium', 'high', 'ultra'], i = L.indexOf(this.preset); if (i > 0) { this.preset = L[i - 1]; p.scaleMul = 1; this.fixed = false; this.trial = null; p.setQuality(QUALITY[this.preset]); this.resize(); this.populate(); } }
+    else { this.slow = 0; if (a < 21 && p.scaleMul < 0.99 && (p.scaleMul + 0.09 <= this.cap + 0.001 || this.capT <= 0)) { this.cap = Math.min(1, p.scaleMul + 0.09); p.scaleMul = this.cap; this.resize(); } }
   }
   private gamepad() { const g = [...(navigator.getGamepads?.() ?? [])].find(Boolean); const P = this.pad; if (!g) { P.x = P.y = P.gas = P.brake = 0; return; } const z = (v: number) => Math.abs(v) < 0.14 ? 0 : v; P.x = z(g.axes[0]); P.y = z(g.axes[1]); P.gas = g.buttons[7]?.value ?? 0; P.brake = g.buttons[6]?.value ?? 0; const lx = z(g.axes[2] ?? 0), ly = z(g.axes[3] ?? 0); if (lx || ly) { this.lookX += lx * 0.045 * this.save.settings.sens; this.lookY += ly * 0.032 * this.save.settings.sens; this.idleLook = 0; } let b = 0; g.buttons.forEach((x, i) => { if (x.pressed) b |= 1 << i; }); const M: Record<number, string> = { 0: this.inCar ? 'KeyH' : 'Space', 2: 'KeyE', 3: 'KeyC', 9: 'Tab', 8: 'KeyM', 4: 'KeyZ', 5: 'KeyX' }; for (const i in M) if (b & (1 << +i) && !(this.prevBtn & (1 << +i))) { this.audio.start(); this.press(M[i]); } this.prevBtn = b; }
   frame(dt: number) {

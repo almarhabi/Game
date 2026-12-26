@@ -21,6 +21,7 @@ export const LOOKS: Record<string, { sex: 'm' | 'f'; label: string; cut?: 'white
   knit: { sex: 'm', label: 'Knitwear', cut: 'any', wear: true }, hoodie: { sex: 'm', label: 'Hooded jacket', cut: 'any', wear: true }, jacket: { sex: 'm', label: 'Field jacket', cut: 'any', wear: true }, denim: { sex: 'm', label: 'Denim jacket', cut: 'any', wear: true }, track: { sex: 'm', label: 'Track jacket', cut: 'any', wear: true }, elder: { sex: 'm', label: 'Pressed shirt', cut: 'any', wear: true }, cap: { sex: 'm', label: 'Shirt and cap', cut: 'any', wear: true },
   cardigan: { sex: 'f', label: 'Cardigan', cut: 'any', wear: true }, blazer: { sex: 'f', label: 'Blazer', cut: 'any', wear: true }, niqab: { sex: 'f', label: 'Full veil', cut: 'dark', wear: true },
   girl: { sex: 'f', label: 'Girl', cut: 'any', kid: true }, boy: { sex: 'm', label: 'Boy', cut: 'any', kid: true }, carpenter: { sex: 'm', label: 'Carpenter', cut: 'any' }, boiler: { sex: 'm', label: 'Mechanic', cut: 'none' }, sweeper: { sex: 'm', label: 'City cleaner', cut: 'none' }, chef: { sex: 'f', label: 'Chef', cut: 'none' }, guard: { sex: 'm', label: 'Guard', cut: 'none' }, traffic: { sex: 'm', label: 'Traffic officer', cut: 'none' }, pharmacist: { sex: 'm', label: 'Pharmacist', cut: 'none' }, gardener: { sex: 'm', label: 'Gardener', cut: 'none' }, jogger: { sex: 'm', label: 'Runner', cut: 'any' },
+  bizm: { sex: 'm', label: 'Business suit', cut: 'dark', wear: true }, bizd: { sex: 'm', label: 'Pinstripe suit', cut: 'dark', wear: true }, hood: { sex: 'm', label: 'Hoodie, hood up', cut: 'any', wear: true }, vest: { sex: 'm', label: 'Padded waistcoat', cut: 'any', wear: true }, argyle: { sex: 'm', label: 'Argyle jumper', cut: 'any', wear: true }, bizf: { sex: 'f', label: 'Trouser suit', cut: 'dark', wear: true },
 };
 /** stride speed of the captured walks, m/s */
 export const GAITS: Record<'m' | 'f', Partial<Record<ClipName, number>>> = { m: { walk: 1.01 }, f: { walk: 1.21 } };
@@ -49,6 +50,8 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 interface Arm { up: THREE.Object3D; fore: THREE.Object3D; hand: THREE.Object3D; thumb: THREE.Object3D; mid: THREE.Object3D; l1: number; l2: number; s: number }
 type Mount = 'hang' | 'up' | 'face' | 'back' | 'task'; const MOUNT: Partial<Record<HeldName, Mount>> = { bag: 'hang', bags: 'hang', plastic: 'hang', case: 'hang', purse: 'hang', beads: 'hang', suitcase: 'hang', phone: 'face', news: 'face', clip: 'face', book: 'face', backpack: 'back', broom: 'task', squeegee: 'task', box: 'task', crate: 'task', cart: 'task', hose: 'task', rod: 'task', tray: 'up', balloon: 'up', spatula: 'task', spanner: 'task', cloth: 'task', wand: 'task' };
+interface Feature { o: THREE.Object3D; p: THREE.Vector3; q: THREE.Quaternion }
+const XX = new THREE.Vector3(1, 0, 0), ZX = new THREE.Vector3(0, 0, 1), SPEAK = new Set(['talk', 'talk2', 'talkx', 'sitt', 'tablet', 'phone']);
 export class Person {
   private arm: { b: THREE.Object3D; q: THREE.Quaternion }[] = []; private brolly: THREE.Object3D | null = null; private hand: THREE.Object3D | null = null;
   /** Opens or closes an umbrella: the right arm takes the raised pose of the phone clip while the legs keep walking. */
@@ -62,8 +65,8 @@ export class Person {
   /** world point a hand reaches for: used when a parent holds a child's hand */
   link: { side: 'R' | 'L'; p: THREE.Vector3 } | null = null;
   constructor(src: THREE.Object3D, public look: string, seed = Math.random()) { this.sd = seed; const L = LOOKS[look]; this.kid = !!L.kid;
-    this.body = cloneSkinned(src); this.root.add(this.body); this.sex = L.sex; this.mixer = new THREE.AnimationMixer(this.body); const v = Math.floor(seed * 9973) % VARIANTS; const B: Record<string, THREE.Object3D> = {}; this.body.traverse((o: any) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; o.material = outfit(o.material, look, v); this.skins.push({ m: o, g: lods(o.geometry) }); } if (o.name.startsWith('Bip01')) B[o.name] = o; });
-    this.head = B.Bip01_Head ?? null; this.spine = B.Bip01_Spine1 ?? null; this.thigh = B.Bip01_R_Thigh ?? null; this.root.updateWorldMatrix(false, true); if (this.head) this.k = _a.setFromMatrixPosition(this.head.matrixWorld).y / 1.60;
+    this.body = cloneSkinned(src); this.root.add(this.body); this.sex = L.sex; this.mixer = new THREE.AnimationMixer(this.body); const v = Math.floor(seed * 9973) % VARIANTS; const B: Record<string, THREE.Object3D> = {}; this.body.traverse((o: any) => { if (o.isSkinnedMesh) { if (this.skins.length) o.skeleton = this.skins[0].m.skeleton; o.castShadow = true; o.frustumCulled = false; o.material = outfit(o.material, look, v); this.skins.push({ m: o, g: lods(o.geometry) }); } if (o.name.startsWith('Bip01')) B[o.name] = o; });
+    this.features(B); this.head = B.Bip01_Head ?? null; this.spine = B.Bip01_Spine1 ?? null; this.thigh = B.Bip01_R_Thigh ?? null; this.root.updateWorldMatrix(false, true); if (this.head) this.k = _a.setFromMatrixPosition(this.head.matrixWorld).y / 1.60;
     const mk = (S: 'R' | 'L'): Arm => { const g = (n: string) => B[`Bip01_${S}_${n}`]; const p = (o: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld); const up = g('UpperArm'), fore = g('Forearm'), hand = g('Hand'); return { up, fore, hand, thumb: g('Finger01') ?? hand, mid: g('Finger21') ?? hand, l1: p(up).distanceTo(p(fore)), l2: p(fore).distanceTo(p(hand)), s: S === 'L' ? 1 : -1 }; }; if (B.Bip01_R_UpperArm && B.Bip01_L_UpperArm) this.arms = { R: mk('R'), L: mk('L') };
     this.root.scale.setScalar(this.kid ? 0.92 + seed * 0.14 : 0.965 + seed * 0.07);
   }
@@ -76,6 +79,22 @@ export class Person {
   drop(name?: HeldName) { this.items = this.items.filter(i => { if (name && i.name !== name) return true; i.o.removeFromParent(); return false; }); }
   has(name: HeldName) { return this.items.some(i => i.name === name); }
   do(t: TaskName) { this.task = t; return this; }
+  private mug: { eyes: Feature[]; lids: (Feature & { e: THREE.Vector3; up: number })[]; jaw: Feature | null; lips: Feature[]; brow: Feature | null; blink: number; next: number; gy: number; gp: number; ty: number; tp: number; look: number; say: number; mood: number } | null = null;
+  /** Finds the bones of the face. Along the head bone x points up, y forward and z to the person's left. */
+  private features(B: Record<string, THREE.Object3D>) {
+    const f = (n: string): Feature | null => { const o = B['Bip01_' + n]; return o ? { o, p: o.position.clone(), q: o.quaternion.clone() } : null; }; const R = f('REye'), L = f('LEye'); if (!R || !L) return; const lid = (n: string, e: Feature, up: number) => { const l = f(n); return l ? { ...l, e: e.p, up } : null; };
+    this.mug = { eyes: [R, L], lids: [lid('REyeBlinkTop', R, 1), lid('LEyeBlinkTop', L, 1), lid('REyeBlinkBottom', R, 0), lid('LEyeBlinkBottom', L, 0)].filter(Boolean) as any, jaw: f('MJaw'), lips: [f('RMouthCorner'), f('LMouthCorner')].filter(Boolean) as Feature[], brow: f('MMiddleEyebrow'), blink: 9, next: 1 + this.sd * 4, gy: 0, gp: 0, ty: 0, tp: 0, look: 0, say: 0, mood: (this.sd * 7.31) % 1 };
+  }
+  /** Blinking, the small jumps eyes make, and a mouth that moves with speech. */
+  private expression(d: number) {
+    const m = this.mug; if (!m) return; const r = Math.random; if ((m.next -= d) < 0) { m.blink = 0; m.next = r() < 0.15 ? 0.28 : 1.8 + r() * 4.2; } m.blink += d; const b = m.blink < 0.07 ? m.blink / 0.07 : m.blink < 0.20 ? 1 - (m.blink - 0.07) / 0.13 : 0;
+    if ((m.look -= d) < 0) { m.look = 0.4 + r() * r() * 3; const w = this.gaze ? 0.05 : 0.30; m.ty = (r() - 0.5) * w * 2; m.tp = (r() - 0.45) * w * 0.6; }
+    let y = m.ty, p = m.tp + (this.task === 'text' || this.task === 'read' || this.cur === 'news' || this.cur === 'phone' ? 0.24 : 0); if (this.gaze && this.head) { this.head.updateWorldMatrix(true, false); const t = this.head.worldToLocal(_a.copy(this.gaze)).sub(_b.copy(m.eyes[0].p).lerp(m.eyes[1].p, 0.5)); if (t.y > 0) { y += Math.atan2(t.z, t.y); p += -Math.atan2(t.x, Math.hypot(t.y, t.z)); } } y = Math.max(-0.55, Math.min(0.55, y)); p = Math.max(-0.32, Math.min(0.40, p)); const s = Math.min(1, d * 26); m.gy += (y - m.gy) * s; m.gp += (p - m.gp) * s;
+    for (const e of m.eyes) e.o.quaternion.setFromAxisAngle(ZX, m.gp).premultiply(_q.setFromAxisAngle(XX, m.gy)).multiply(e.q);
+    for (const l of m.lids) { const a = l.up ? 0.10 + Math.max(-0.12, m.gp * 0.75) + (0.86 - m.gp * 0.7) * b : m.gp * 0.35 - 0.10 * b; _q.setFromAxisAngle(ZX, a); l.o.position.copy(l.p).sub(l.e).applyQuaternion(_q).add(l.e); l.o.quaternion.copy(_q).multiply(l.q); }
+    const on = SPEAK.has(this.cur as string) || this.task === 'call'; const t = this.t * 1.0 + this.sd * 50; const env = on ? Math.max(0, Math.sin(t * 1.7) * 0.6 + Math.sin(t * 2.9 + 1.3) * 0.5 + 0.35) : 0, v = env * (0.5 + 0.5 * Math.sin(t * 19 + 2 * Math.sin(t * 5.3))) * (0.75 + 0.25 * Math.sin(t * 31)); m.say += (v - m.say) * Math.min(1, d * 28);
+    if (m.jaw) m.jaw.o.quaternion.setFromAxisAngle(ZX, 0.012 + m.say * 0.17).multiply(m.jaw.q); const u = m.eyes[1].p.z - m.eyes[0].p.z, sm = (m.mood - 0.35) * 0.045 + (on ? 0.01 : 0); m.lips.forEach((l, i) => { l.o.position.copy(l.p); l.o.position.x += u * (sm - m.say * 0.03); l.o.position.z += u * (i ? 1 : -1) * (sm * 0.6 - m.say * 0.05); }); if (m.brow) { m.brow.o.position.copy(m.brow.p); m.brow.o.position.x += u * (0.02 * Math.sin(t * 0.9) * (on ? 1 : 0.3) + (m.mood - 0.5) * 0.02 + m.say * 0.03); }
+  }
   /** Distant people animate at a reduced rate and drop to lighter meshes. */
   private far = false; private par: THREE.Object3D | null = null;
   /** Hands the drawing over to the instanced crowd; false while that is not possible. */
@@ -88,8 +107,8 @@ export class Person {
   private close() { this.far = false; this.par?.add(this.root); this.root.visible = true; for (const [n, a] of this.acts) if (n !== this.cur) a.stop(); else { a.stopFading(); a.enabled = true; a.setEffectiveWeight(1); } this.acc = 0; this.mixer.update(0); }
   update(dt: number, dist: number) {
     if (dist > (this.far ? 14 : 16) && this.distant(dt, dist)) return; if (this.far) this.close();
-    this.acc += dt; const l = dist < 13 ? 0 : dist < 34 ? 1 : 2; if (l !== this.lod) { this.lod = l; for (const s of this.skins) { s.m.geometry = s.g[l]; s.m.castShadow = l < 2; } }
-    if (this.acc < (dist > 45 ? 0.1 : dist > 22 ? 0.045 : 0)) return; const d = this.acc; this.acc = 0; this.t += d; this.mixer.update(d); if (this.brolly) this.hold();
+    this.acc += dt; const l = dist < 5.5 ? 0 : dist < 13 ? 1 : dist < 34 ? 2 : 3; if (l !== this.lod) { this.lod = l; for (const s of this.skins) { s.m.geometry = s.g[l]; s.m.castShadow = l < 3; } }
+    if (this.acc < (dist > 45 ? 0.1 : dist > 22 ? 0.045 : 0)) return; const d = this.acc; this.acc = 0; this.t += d; this.mixer.update(d); if (dist < 11) this.expression(d); if (this.brolly) this.hold();
     if (this.arms && (this.kt > 0 || this.task || this.wt > 0 || this.items.length || this.link || this.gaze || this.gy || this.gp)) this.post(d);
   }
   /** Frees the bone texture and cached tracks; geometry and materials stay shared. */
@@ -153,10 +172,18 @@ export class Person {
 /** The captured motion of an adult, with the hips brought down to a child's height. */
 const smallC = new Map<string, THREE.AnimationClip>(); const small = (c: THREE.AnimationClip, k: number) => { const id = c.name + k.toFixed(3); let o = smallC.get(id); if (o) return o; o = new THREE.AnimationClip(c.name, c.duration, c.tracks.map(t => { if (t.name !== 'Bip01.position') return t; const q = t.clone(); q.values = Float32Array.from(t.values as ArrayLike<number>, v => v * k); return q; })); smallC.set(id, o); return o; };
 const clothGLSL = (look: string, head: boolean) => {
-  const skin = head ? '' : `{ vec3 c = diffuseColor.rgb; float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = (mx - mn) / max(mx, 1e-3); float sk = step(c.g, c.r) * step(c.b, c.g) * smoothstep(0.30, 0.42, sat) * (1.0 - smoothstep(0.86, 0.95, sat)) * smoothstep(0.015, 0.05, c.r); float L = dot(c, vec3(0.2126, 0.7152, 0.0722)); vec3 g = mix(vec3(L), c, uCloth.y), k = vec3(0.57735); float cs = cos(uCloth.x), sn = sin(uCloth.x); vec3 h = max(g * cs + cross(k, g) * sn + k * dot(k, g) * (1.0 - cs), vec3(0.0)); float Lh = max(dot(h, vec3(0.2126, 0.7152, 0.0722)), 1e-4); h *= dot(g, vec3(0.2126, 0.7152, 0.0722)) / Lh * uCloth.z; h = mix(h * uClothT, c, ${look === 'niqab' ? '0.0' : 'sk'});
-    vec2 w = vMapUv * 760.0; float px = max(length(dFdx(w)), length(dFdy(w))); float f = 1.0 - smoothstep(0.35, 1.1, px); float wv = sin(w.x * 6.2832) * sin(w.y * 6.2832); h *= 1.0 + (1.0 - sk) * f * 0.16 * wv; roughnessFactor = mix(mix(roughnessFactor, 0.9, 0.5), 0.5, sk); vec3 V = normalize(vViewPosition); float rim = pow(1.0 - clamp(dot(normal, V), 0.0, 1.0), 4.0); h += h * rim * 0.9 * (1.0 - sk); diffuseColor.rgb = h; }`;
-  const face = head ? `{ vec2 w = vMapUv * 210.0; float px = max(length(dFdx(w)), length(dFdy(w))), f = 1.0 - smoothstep(0.4, 1.4, px); float n = texture2D(uNoise, vMapUv * 26.0).r - 0.5, n2 = texture2D(uNoise, vMapUv * 7.0 + 0.3).g - 0.5; diffuseColor.rgb *= 1.0 + 0.12 * n * f; diffuseColor.r *= 1.0 + 0.05 * n2; roughnessFactor = clamp(roughnessFactor + 0.22 * n * f + 0.10 * n2, 0.3, 0.8); }` : '';
-  return { skin, face };
+  const mask = `gSkin = 0.0; gHair = 0.0; gWetE = 0.0;
+#ifdef USE_ROUGHNESSMAP
+  { float a = texelRoughness.r, b = texelRoughness.b; gWetE = min(a, b); gSkin = clamp(a - gWetE, 0.0, 1.0); gHair = clamp(b - gWetE, 0.0, 1.0); }
+#endif
+`;
+  // cloth takes the colourway; skin, hair and eyes keep the photograph
+  const skin = head ? '' : `{ vec3 c = diffuseColor.rgb; float sk = clamp(gSkin * 1.3, 0.0, 1.0); float L = dot(c, vec3(0.2126, 0.7152, 0.0722)); vec3 g = mix(vec3(L), c, uCloth.y), k = vec3(0.57735); float cs = cos(uCloth.x), sn = sin(uCloth.x); vec3 h = max(g * cs + cross(k, g) * sn + k * dot(k, g) * (1.0 - cs), vec3(0.0)); float Lh = max(dot(h, vec3(0.2126, 0.7152, 0.0722)), 1e-4); h *= dot(g, vec3(0.2126, 0.7152, 0.0722)) / Lh * uCloth.z; h = mix(h * uClothT, c, ${look === 'niqab' ? '0.0' : 'sk'});
+    vec2 w = vMapUv * 760.0; float px = max(length(dFdx(w)), length(dFdy(w))); float f = 1.0 - smoothstep(0.35, 1.1, px); float wv = sin(w.x * 6.2832) * sin(w.y * 6.2832); h *= 1.0 + (1.0 - sk) * f * 0.13 * wv; diffuseColor.rgb = h; }`;
+  // pores, a little unevenness in the blood under the skin, and single strands close up
+  const face = `{ float t = max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * 2048.0, f = 1.0 - smoothstep(0.5, 1.6, t); vec4 n = texture2D(uNoise, vMapUv * ${head ? '31.0' : '40.0'}), m = texture2D(uNoise, vMapUv * 6.0 + 0.3); diffuseColor.rgb *= 1.0 + 0.10 * (n.r - 0.5) * f * gSkin; diffuseColor.r *= 1.0 + 0.10 * (m.g - 0.5) * gSkin; roughnessFactor = clamp(roughnessFactor + (0.24 * (n.g - 0.5) * f + 0.10 * (m.b - 0.5)) * gSkin, 0.05, 1.0);
+    if (f > 0.01) { vec2 e = vec2(1.0 / 8192.0, 0.0); float h0 = n.r, hx = texture2D(uNoise, (vMapUv + e) * ${head ? '31.0' : '40.0'}).r - h0, hy = texture2D(uNoise, (vMapUv + e.yx) * ${head ? '31.0' : '40.0'}).r - h0; vec3 dp1 = dFdx(-vViewPosition), dp2 = dFdy(-vViewPosition); vec2 du1 = dFdx(vMapUv), du2 = dFdy(vMapUv); vec3 q1 = cross(dp2, normal), q2 = cross(normal, dp1), T = q1 * du1.x + q2 * du2.x, B = q1 * du1.y + q2 * du2.y; float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12)); normal = normalize(normal - (T * hx + B * hy) * im * f * gSkin * 1.6); } }`;
+  return { skin: mask + skin, face };
 };
 const COLOURS: Record<string, [number, number, number, number, number, number][]> = { none: [[0, 1, 1, 1, 1, 1]], white: [[0, 1, 1, 1, 1, 1], [0, 1, 0.94, 1, 0.965, 0.90], [0, 1, 0.86, 0.95, 0.98, 1.03], [0, 1, 0.80, 1.03, 0.97, 0.88], [0, 1, 0.99, 1, 1, 1]], dark: [[0, 1, 1, 1, 1, 1], [0, 0.4, 0.55, 1, 1, 1], [0.9, 0.6, 0.8, 1, 1, 1], [-0.8, 0.8, 0.9, 1.1, 0.95, 0.95], [2.2, 0.7, 0.7, 1, 1, 1.1]], any: [[0, 1, 1, 1, 1, 1], [2.6, 0.5, 0.8, 1, 1, 1], [-0.9, 0.55, 0.95, 1, 1, 1], [0.6, 0.25, 0.55, 1, 1, 1], [3.6, 0.42, 1.1, 1, 0.98, 0.94]] };
 const VARIANTS = 5; const looksM = new Map<string, THREE.Material>();
@@ -164,26 +191,26 @@ const VARIANTS = 5; const looksM = new Map<string, THREE.Material>();
 function outfit(m: THREE.MeshStandardMaterial, look: string, v: number): THREE.Material {
   const cut = LOOKS[look].cut ?? 'none', head = /head|opacity/.test(m.name); if (cut === 'none' || head) v = 0; const key = look + m.name + v; const c = looksM.get(key); if (c) return c; if (/opacity/.test(m.name)) { looksM.set(key, m); return m; }
   const n = m.clone(); n.userData = { ...m.userData }; n.name = m.name; const p = [...COLOURS[cut][v % COLOURS[cut].length]]; if (look === 'niqab') { p[1] = 0.12; p[2] = 0.10 + 0.05 * (v % 3); }
-  const { skin, face } = clothGLSL(look, head); n.defines = { ...n.defines, CLOTH: '' };
+  const { skin, face } = clothGLSL(look, head); n.defines = { ...n.defines, CLOTH: '', PERSON: '' };
   hook(n, { key: 'cloth' + (head ? 'h' : look === 'niqab' ? 'n' : ''), pars: 'uniform vec3 uCloth, uClothT;', surface: skin + face }, { uCloth: { value: new THREE.Vector3(p[0], p[1], p[2]) }, uClothT: { value: new THREE.Vector3(p[3], p[4], p[5]) } }); looksM.set(key, n); return n;
 }
 const lodC = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry[]>();
-/** Two lighter index lists over the same vertices, made when a character first loads. */
+/** Three lighter index lists over the same vertices, made when a character first loads. */
 function lods(g: THREE.BufferGeometry) {
-  let l = lodC.get(g); if (l) return l; l = [g, g, g]; lodC.set(g, l); if (!MeshoptSimplifier.supported || !g.index) return l; const p = g.attributes.position, pos = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { pos[i * 3] = p.getX(i); pos[i * 3 + 1] = p.getY(i); pos[i * 3 + 2] = p.getZ(i); } const ix = new Uint32Array(g.index.array as any);
-  [0.45, 0.14].forEach((q, i) => { const [r] = MeshoptSimplifier.simplify(ix, pos, 3, Math.floor(ix.length * q / 3) * 3, i ? 0.06 : 0.015, []); const c = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) c.setAttribute(n, a as any); c.setIndex(new THREE.BufferAttribute(p.count > 65535 ? r : new Uint16Array(r), 1)); c.boundingSphere = g.boundingSphere; c.boundingBox = g.boundingBox; l![i + 1] = c; }); return l;
+  let l = lodC.get(g); if (l) return l; l = [g, g, g, g]; lodC.set(g, l); if (!MeshoptSimplifier.supported || !g.index) return l; const p = g.attributes.position, pos = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { pos[i * 3] = p.getX(i); pos[i * 3 + 1] = p.getY(i); pos[i * 3 + 2] = p.getZ(i); } const ix = new Uint32Array(g.index.array as any);
+  [0.30, 0.115, 0.036].forEach((q, i) => { const [r] = MeshoptSimplifier.simplify(ix, pos, 3, Math.floor(ix.length * q / 3) * 3, [0.006, 0.02, 0.06][i], []); const c = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) c.setAttribute(n, a as any); c.setIndex(new THREE.BufferAttribute(p.count > 65535 ? r : new Uint16Array(r), 1)); c.boundingSphere = g.boundingSphere; c.boundingBox = g.boundingBox; l![i + 1] = c; }); return l;
 }
 /** The same outfit for the instanced crowd: all five colourways in one material, chosen per person. */
 function far(m: THREE.MeshStandardMaterial, look: string) {
   const n = m.clone(); n.userData = { flagU: FLAG_DYNAMIC }; n.name = m.name; const cut = LOOKS[look].cut ?? 'none', head = /head|opacity/.test(m.name); if (/opacity/.test(m.name)) return { m: n, pars: '', u: {}, key: 'o', surface: '' }; const c: THREE.Vector3[] = [], t: THREE.Vector3[] = [];
   for (let v = 0; v < VARIANTS; v++) { const p = [...(head ? COLOURS.none[0] : COLOURS[cut][v % COLOURS[cut].length])]; if (look === 'niqab') { p[1] = 0.12; p[2] = 0.10 + 0.05 * (v % 3); } c.push(new THREE.Vector3(p[0], p[1], p[2])); t.push(new THREE.Vector3(p[3], p[4], p[5])); }
-  const { skin, face } = clothGLSL(look, head); n.defines = { ...n.defines, CLOTH: '' }; const surf = (skin + face).replace(/uClothT/g, 'tClT').replace(/uCloth/g, 'tCl');
+  const { skin, face } = clothGLSL(look, head); n.defines = { ...n.defines, CLOTH: '', PERSON: '' }; const surf = (skin + face).replace(/uClothT/g, 'tClT').replace(/uCloth/g, 'tCl');
   return { m: n, pars: 'uniform vec3 uCl[5], uCt[5];', u: { uCl: { value: c }, uCt: { value: t } }, key: 'c' + (head ? 'h' : look === 'niqab' ? 'n' : ''), surface: 'vec3 tCl = uCl[int(vVar + 0.5)], tClT = uCt[int(vVar + 0.5)];' + surf };
 }
 const srcs = new Map<string, Promise<THREE.Object3D>>();
 export function personSource(as: Assets, look: string): Promise<THREE.Object3D> {
   let p = srcs.get(look); if (p) return p; p = Promise.all([as.model('p_' + look), loadClips(), MeshoptSimplifier.ready]).then(([g]) => {
-    g.scene.traverse((o: any) => { if (o.name === 'Bip02') { o.name = 'Bip01'; o.userData.h = o.position.y; } if (!o.isMesh) return; const m: THREE.MeshStandardMaterial = o.material; m.metalness = 0; m.userData.flagU = FLAG_DYNAMIC; if (/opacity/.test(m.name)) { m.alphaTest = 0.4; m.transparent = false; m.side = THREE.DoubleSide; m.roughness = 0.6; } if (m.map) m.map.anisotropy = 4; if (/head/.test(m.name)) m.roughness = 0.52; m.color.setScalar(0.92); });
+    g.scene.traverse((o: any) => { if (o.name === 'Bip02') { o.name = 'Bip01'; o.userData.h = o.position.y; } if (!o.isMesh) return; const m: THREE.MeshStandardMaterial = o.material; m.metalness = 0; m.metalnessMap = null; if (m.roughnessMap) m.roughness = 1; m.userData.flagU = FLAG_DYNAMIC; if (/opacity/.test(m.name)) { m.alphaTest = 0.4; m.transparent = false; m.side = THREE.DoubleSide; m.roughness = 0.6; } if (m.map) m.map.anisotropy = 8; m.color.setScalar(0.94); });
     throng.register(look, cloneSkinned(g.scene), lods, m => far(m, look));
     return g.scene; }); srcs.set(look, p); return p;
 }

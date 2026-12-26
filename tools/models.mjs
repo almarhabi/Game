@@ -22,7 +22,7 @@ for (const tx of root.listTextures()) {
   const slots = listTextureSlots(tx), nrm = slots.includes('normalTexture'), srgb = slots.some(s => /baseColor|emissive|diffuse/i.test(s)); const lim = +(nrm ? (o.ntex ?? o.tex ?? 512) : srgb ? (o.tex ?? 1024) : (o.mtex ?? o.ntex ?? 512));
   let im = sharp(Buffer.from(tx.getImage()), { limitInputPixels: false }); const md = await im.metadata(); const f = Math.min(1, lim / Math.max(md.width, md.height)); const r4 = x => Math.max(4, Math.round(x * f / 4) * 4); im = im.resize(r4(md.width), r4(md.height), { fit: 'fill' });
   const p = path.join(tmp, `${k++}.png`); await im.png().toFile(p); const q = p.replace('.png', '.ktx2');
-  const a = ['-ktx2', '-mipmap', '-file', p, '-output_file', q]; if (nrm) a.push('-uastc', '-uastc_level', '2', '-uastc_rdo_l', '1.5', '-normal_map', '-linear', '-ktx2_zstandard_level', '18'); else { a.push('-q', String(o.q ?? 190), '-comp_level', '2'); if (!srgb) a.push('-linear'); }
+  const a = ['-ktx2', '-mipmap', '-file', p, '-output_file', q]; if (nrm && o.net && new RegExp(o.net).test(tx.getName())) a.push('-q', '255', '-comp_level', '2', '-normal_map', '-linear'); else if (nrm) a.push('-uastc', '-uastc_level', '2', '-uastc_rdo_l', o.rdo ?? '1.5', '-normal_map', '-linear', '-ktx2_zstandard_level', '18'); else { a.push('-q', String(srgb ? o.q ?? 190 : Math.min(190, o.q ?? 190)), '-comp_level', '2'); if (!srgb) a.push('-linear'); }
   execFileSync(basisu, a, { stdio: 'pipe' }); tx.setImage(new Uint8Array(fs.readFileSync(q))).setMimeType('image/ktx2').setURI('');
 }
 fs.rmSync(tmp, { recursive: true }); if (k) doc.createExtension(KHRTextureBasisu).setRequired(true);

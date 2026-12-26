@@ -11,7 +11,7 @@ import { SHOPS } from './signs';
 type V2 = [number, number]; type V3 = [number, number, number];
 type Item = [HeldName, ('R' | 'L')?];
 interface Opt { task?: TaskName; items?: Item[]; h?: V2; rain?: number; chat?: number; at?: V3; also?: ClipName[]; route?: Stop[]; gait?: ClipName; v?: number; y?: number }
-const P = Math.PI, MEN = ['thobe_a', 'thobe_b', 'thobe_c', 'suit', 'casual', 'elder', 'cap', 'denim', 'knit'], ROBES = ['thobe_a', 'thobe_b', 'thobe_c'], WOMEN = ['abaya_a', 'niqab', 'abaya_b', 'blazer', 'cardigan'], YOUTH = ['denim', 'hoodie', 'track', 'casual', 'jacket'], KIDS = ['boy', 'girl'], CREW = ['worker', 'carpenter', 'boiler', 'cap'];
+const P = Math.PI, MEN = ['thobe_a', 'thobe_b', 'thobe_c', 'suit', 'casual', 'elder', 'cap', 'denim', 'knit', 'bizm', 'bizd', 'vest', 'argyle'], ROBES = ['thobe_a', 'thobe_b', 'thobe_c'], WOMEN = ['abaya_a', 'niqab', 'abaya_b', 'blazer', 'cardigan', 'bizf'], YOUTH = ['denim', 'hoodie', 'track', 'casual', 'jacket', 'hood'], KIDS = ['boy', 'girl'], CREW = ['worker', 'carpenter', 'boiler', 'cap'];
 /** Football between children: the ball goes round, whoever has it kicks. */
 export interface Game { x: number; z: number; who: V2[]; h: V2 }
 export interface Life { acts: Act[]; spots: Spot[]; games: Game[] }
