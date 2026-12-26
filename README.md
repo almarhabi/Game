@@ -13,6 +13,8 @@ npm run dev        # then open http://localhost:5173
 
 For a production copy, run `npm run build` and then `npm run preview`. The `dist` folder is a static site that works from any web server and any sub-path.
 
+To put it online, set Settings > Pages > Source to **GitHub Actions** once. After that, every push to `main` builds the game and deploys it to GitHub Pages (`.github/workflows/pages.yml`).
+
 You need a desktop browser with WebGL 2 and a dedicated graphics card for High and above. The first load is about 195 MB, and the rest of the crowd (about 45 MB) arrives while you play.
 
 ## Controls
